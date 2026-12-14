@@ -1,4 +1,4 @@
-﻿const XLSX = require('xlsx');
+const XLSX = require('xlsx');
 const { Op } = require('sequelize');
 const {
   Guru, Siswa, Pegawai, Kelas, Jurusan, MataPelajaran,
