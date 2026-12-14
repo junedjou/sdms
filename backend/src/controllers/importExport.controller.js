@@ -1,4 +1,4 @@
-const XLSX = require('xlsx');
+﻿const XLSX = require('xlsx');
 const { Op } = require('sequelize');
 const {
   Guru, Siswa, Pegawai, Kelas, Jurusan, MataPelajaran,
@@ -10,9 +10,9 @@ const { success, badRequest, error: serverError } = require('../utils/response')
 const { syncEvent } = require('../services/syncService');
 const logger = require('../utils/logger');
 
-// ── Helpers ──────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/** Baca buffer Excel → array of plain objects (row 1 = header) */
+/** Baca buffer Excel â†’ array of plain objects (row 1 = header) */
 const parseExcel = (buffer) => {
   const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
   const ws = wb.Sheets[wb.SheetNames[0]];
@@ -33,7 +33,7 @@ const parseExcelDapodik = (buffer) => {
   // Baca semua sebagai array-of-arrays untuk bisa cek tiap baris
   const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
 
-  // Cari baris yang mengandung kata "Nama" atau "NISN" — itu baris header
+  // Cari baris yang mengandung kata "Nama" atau "NISN" â€” itu baris header
   let headerRowIdx = 0;
   for (let i = 0; i < Math.min(aoa.length, 10); i++) {
     const row = aoa[i].map(c => String(c).trim().toLowerCase());
@@ -127,7 +127,7 @@ const sendExcel = (res, buffer, filename) => {
 };
 
 // ============================================================
-// GURU — Export & Import
+// GURU â€” Export & Import
 // ============================================================
 
 const GURU_HEADERS = [
@@ -218,7 +218,7 @@ const importGuru = async (req, res) => {
 };
 
 // ============================================================
-// SISWA — Export & Import
+// SISWA â€” Export & Import
 // ============================================================
 
 // Urutan & label kolom SAMA dengan form input UI
@@ -242,7 +242,7 @@ const SISWA_LABELS = [
   'Bantuan (KIP/PIP/PKH/dll)', // form: Pernah Dapat Bantuan (isi jenis bantuan, kosong jika tidak)
 ];
 
-// Kolom DB — fallback jika migration belum dijalankan
+// Kolom DB â€” fallback jika migration belum dijalankan
 const SISWA_EXPORT_SAFE_ATTRS = [
   'id','nisn','nis','nama','jenis_kelamin','kelas_id','jurusan_id',
   'tahun_masuk','status','tempat_lahir','tanggal_lahir','agama','no_hp','alamat',
@@ -385,7 +385,7 @@ const importSiswa = async (req, res) => {
     const namaKelas   = str(r['Kelas'] ?? r['kelas'])?.toUpperCase();
     const kelas_id    = namaKelas ? kelasMap[namaKelas] : null;
 
-    // Baca pernah_dapat_bantuan — sekarang string jenis bantuan
+    // Baca pernah_dapat_bantuan â€” sekarang string jenis bantuan
     const pernah_dapat_bantuan = str(
       r['Bantuan (KIP/PIP/PKH/dll)'] ?? r['Pernah Dapat Bantuan'] ??
       r['Pernah Dapat Bantuan (1/0)'] ?? r['pernah_dapat_bantuan']
@@ -422,7 +422,7 @@ const importSiswa = async (req, res) => {
 };
 
 // ============================================================
-// PEGAWAI — Export & Import
+// PEGAWAI â€” Export & Import
 // ============================================================
 
 const PEGAWAI_LABELS = [
@@ -477,7 +477,7 @@ const importPegawai = async (req, res) => {
 };
 
 // ============================================================
-// JURUSAN — Export & Import
+// JURUSAN â€” Export & Import
 // ============================================================
 
 const JURUSAN_LABELS = ['Kode*','Nama Jurusan*','Deskripsi'];
@@ -518,7 +518,7 @@ const importJurusan = async (req, res) => {
 };
 
 // ============================================================
-// KELAS — Export & Import
+// KELAS â€” Export & Import
 // ============================================================
 
 const KELAS_LABELS = ['Nama Kelas*','Tingkat (X/XI/XII)*','Kode Jurusan','Nama Tahun Pelajaran*','Kapasitas','Ruangan'];
@@ -576,7 +576,7 @@ const importKelas = async (req, res) => {
 };
 
 // ============================================================
-// MAPEL — Export & Import
+// MAPEL â€” Export & Import
 // ============================================================
 
 const MAPEL_LABELS = ['Kode*','Nama Mata Pelajaran*','Kelompok (A/B/C/Muatan Lokal)','Kode Jurusan','Jam Per Minggu'];
@@ -636,7 +636,7 @@ const importMapel = async (req, res) => {
 // Exports
 // ============================================================
 // ============================================================
-// USER (Akun Login) — Export & Import
+// USER (Akun Login) â€” Export & Import
 // ============================================================
 
 const USER_LABELS = [
@@ -654,7 +654,7 @@ const exportUsers = async (req, res) => {
   const rows = await User.findAll({ where, include, order: [['full_name', 'ASC']] });
   const data = rows.map(u => [
     u.full_name, u.username, u.email,
-    '',                              // password dikosongkan — tidak boleh export
+    '',                              // password dikosongkan â€” tidak boleh export
     u.role?.name || '',
     u.is_active ? 1 : 0,
   ]);
@@ -741,30 +741,30 @@ const importUsers = async (req, res) => {
 };
 
 // ============================================================
-// SISWA — Import dari file Excel Dapodik
+// SISWA â€” Import dari file Excel Dapodik
 // ============================================================
 //
 // Dapodik mengekspor data peserta didik dengan header bervariasi
 // tergantung versi, tapi kolom inti selalu ada.  Pemetaan di bawah
-// mencakup versi 2022–2024.  Kolom tidak wajib boleh kosong.
+// mencakup versi 2022â€“2024.  Kolom tidak wajib boleh kosong.
 //
-// Header Dapodik (kunci lowercase / trim) → field Siswa:
-//   nama_lengkap / nama siswa / nama peserta didik  → nama
-//   nisn                                            → nisn
-//   nis / no induk                                  → nis
-//   jenis kelamin / j.k / jk                        → jenis_kelamin
-//   tempat lahir / tempat_lahir                     → tempat_lahir
-//   tanggal lahir / tgl lahir / tgl_lahir           → tanggal_lahir
-//   agama                                           → agama
-//   alamat / alamat tempat tinggal                  → alamat
-//   no telp / no hp / telepon / hp siswa            → no_hp
-//   nama ayah / nama_ayah                           → nama_ayah
-//   nama ibu / nama_ibu                             → nama_ibu
-//   no telp ayah / no hp ayah / telepon orang tua   → hp_ortu
-//   kelas / rombel / nama rombel                    → (lookup kelas_id)
-//   kompetensi keahlian / jurusan / program keahlian → (lookup jurusan_id)
-//   tahun masuk / tahun angkatan / angkatan         → tahun_masuk
-//   pkh / kip / pip / penerima bantuan              → pernah_dapat_bantuan
+// Header Dapodik (kunci lowercase / trim) â†’ field Siswa:
+//   nama_lengkap / nama siswa / nama peserta didik  â†’ nama
+//   nisn                                            â†’ nisn
+//   nis / no induk                                  â†’ nis
+//   jenis kelamin / j.k / jk                        â†’ jenis_kelamin
+//   tempat lahir / tempat_lahir                     â†’ tempat_lahir
+//   tanggal lahir / tgl lahir / tgl_lahir           â†’ tanggal_lahir
+//   agama                                           â†’ agama
+//   alamat / alamat tempat tinggal                  â†’ alamat
+//   no telp / no hp / telepon / hp siswa            â†’ no_hp
+//   nama ayah / nama_ayah                           â†’ nama_ayah
+//   nama ibu / nama_ibu                             â†’ nama_ibu
+//   no telp ayah / no hp ayah / telepon orang tua   â†’ hp_ortu
+//   kelas / rombel / nama rombel                    â†’ (lookup kelas_id)
+//   kompetensi keahlian / jurusan / program keahlian â†’ (lookup jurusan_id)
+//   tahun masuk / tahun angkatan / angkatan         â†’ tahun_masuk
+//   pkh / kip / pip / penerima bantuan              â†’ pernah_dapat_bantuan
 
 /** Normalise header Dapodik: lowercase + trim */
 const normKey = (k) => String(k).toLowerCase().trim();
@@ -793,64 +793,50 @@ const normAgama = (v) => {
 };
 
 const importSiswaDapodik = async (req, res) => {
+const importSiswaDapodik = async (req, res) => {
   if (!req.file) return badRequest(res, 'File Excel Dapodik wajib diupload');
 
-  // ── Lookup master data ────────────────────────────────────
-  const jurusanList    = await Jurusan.findAll({ where: { is_active: true } });
-  const jurusanByKode  = Object.fromEntries(jurusanList.map(j => [j.kode.toUpperCase(), j.id]));
-  const jurusanByNama  = Object.fromEntries(jurusanList.map(j => [j.nama.toLowerCase(), j.id]));
-  const kelasList      = await Kelas.findAll({ where: { is_active: true } });
-  const kelasMap       = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
+  // â”€â”€ Lookup master data (sekali query) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const jurusanList   = await Jurusan.findAll({ where: { is_active: true } });
+  const jurusanByKode = Object.fromEntries(jurusanList.map(j => [j.kode.toUpperCase(), j.id]));
+  const jurusanByNama = Object.fromEntries(jurusanList.map(j => [j.nama.toLowerCase(), j.id]));
+  const kelasList     = await Kelas.findAll({ where: { is_active: true } });
+  const kelasMap      = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
 
   const rows = parseExcelDapodik(req.file.buffer);
-
-  // Debug: rekam header asli dari baris pertama untuk bantu diagnosis
   const headerAsli = rows.length > 0 ? Object.keys(rows[0]) : [];
 
-  // ── Kumpulkan semua NISN dari file Dapodik ───────────────
-  const nisnDalamFile = new Set(
-    rows.map(r => str(pick(r, 'nisn'))).filter(Boolean)
-  );
-
-  const inserted = [], updated = [], dinonaktifkan = [], errors = [];
-
-  // ── Helper: ekstrak payload dari satu baris Excel ────────
+  // â”€â”€ Helper ekstrak payload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const extractPayload = (r) => {
-    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-', ''].includes(String(v).toLowerCase().trim());
+    const isTruthy = (v) => v && !['0','tidak','false','no','-',''].includes(String(v).toLowerCase().trim());
     const bantuanParts = [];
-    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                            bantuanParts.push('PKH');
+    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                               bantuanParts.push('PKH');
     if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'kip kuliah')))) bantuanParts.push('KIP');
-    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                            bantuanParts.push('PIP');
+    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                               bantuanParts.push('PIP');
     const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
     if (bantuanLain && !['0','tidak','false','no','-'].includes(bantuanLain.toLowerCase())) {
       const up = bantuanLain.toUpperCase();
       if (!bantuanParts.includes(up)) bantuanParts.push(bantuanLain);
     }
-
     const jurusanRaw = pick(r, 'kompetensi keahlian', 'program keahlian', 'bidang keahlian',
                                'jurusan', 'jurusan_kode', 'kode jurusan', 'nama jurusan');
     const jurusan_id = jurusanRaw
       ? (jurusanByKode[jurusanRaw.toUpperCase()] ?? jurusanByNama[jurusanRaw.toLowerCase()] ?? null)
       : null;
-
-    const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar',
-                             'Rombel Saat Ini', 'rombel saat ini');
+    const kelasRaw = pick(r, 'Rombel Saat Ini', 'rombel saat ini', 'kelas', 'rombel',
+                             'nama rombel', 'nama_rombel', 'rombongan belajar');
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
-    // Cari kolom nama: coba daftar tetap dulu, lalu fallback ke kolom apapun yg mengandung kata "nama"
-    const namaKeys = ['nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name',
-                      'nama lengkap', 'peserta didik', 'Nama'];
-    let nama = str(pick(r, ...namaKeys));
+    let nama = str(pick(r, 'Nama', 'nama', 'nama_lengkap', 'nama siswa', 'nama peserta didik',
+                           'nama lengkap', 'peserta didik', 'name'));
     if (!nama) {
-      // Fallback: cari key yang mengandung kata "nama" dan nilainya bukan angka
-      const fallbackKey = Object.keys(r).find(k => {
+      const fk = Object.keys(r).find(k => {
         const kl = normKey(k);
-        return kl.includes('nama') && !kl.includes('ayah') && !kl.includes('ibu')
-               && !kl.includes('sekolah') && !kl.includes('jurusan') && !kl.includes('rombel');
+        return kl === 'nama' || (kl.includes('nama') && !kl.includes('ayah') &&
+               !kl.includes('ibu') && !kl.includes('sekolah') && !kl.includes('rombel'));
       });
-      if (fallbackKey) nama = str(r[fallbackKey]);
+      if (fk) nama = str(r[fk]);
     }
-
     return {
       nama,
       nisn:                 str(pick(r, 'NISN', 'nisn')),
@@ -867,77 +853,92 @@ const importSiswaDapodik = async (req, res) => {
                                        'no. hp orang tua', 'no hp ortu', 'no telp wali')),
       pernah_dapat_bantuan: bantuanParts.length ? bantuanParts.join(', ') : null,
       tahun_masuk:          str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan')),
-      jurusan_id,
-      kelas_id,
-      status: 'Aktif',
+      jurusan_id, kelas_id, status: 'Aktif',
     };
   };
 
-  // ── PASS 1: Insert / Update tiap baris ───────────────────
+  // â”€â”€ Ekstrak semua payload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const payloads = [];
+  const errors   = [];
   for (let i = 0; i < rows.length; i++) {
-    const r   = rows[i];
-    const row = i + 2;
-    const payload = extractPayload(r);
-
-    if (!payload.nama) {
-      errors.push({ row, field: 'nama', message: 'Nama tidak ditemukan' }); continue;
-    }
-
-    try {
-      if (payload.nisn) {
-        // Cari berdasarkan NISN
-        const existing = await Siswa.findOne({ where: { nisn: payload.nisn } });
-        if (existing) {
-          // UPDATE — data berubah saja yang di-patch, status dikembalikan Aktif
-          await existing.update({ ...payload, status: 'Aktif' });
-          syncEvent('siswa.updated', existing.toJSON());
-          updated.push(payload.nama);
-        } else {
-          // INSERT baru
-          const siswa = await Siswa.create(payload);
-          syncEvent('siswa.created', siswa.toJSON());
-          inserted.push(payload.nama);
-        }
-      } else {
-        // Tidak ada NISN — coba cocokkan nama + tanggal lahir agar tidak duplikat
-        const existing = payload.tanggal_lahir
-          ? await Siswa.findOne({ where: { nama: payload.nama, tanggal_lahir: payload.tanggal_lahir } })
-          : null;
-        if (existing) {
-          await existing.update({ ...payload, status: 'Aktif' });
-          syncEvent('siswa.updated', existing.toJSON());
-          updated.push(payload.nama);
-        } else {
-          const siswa = await Siswa.create(payload);
-          syncEvent('siswa.created', siswa.toJSON());
-          inserted.push(payload.nama);
-        }
-      }
-    } catch (e) {
-      errors.push({ row, field: '-', message: e.message });
-    }
+    const p = extractPayload(rows[i]);
+    if (!p.nama) { errors.push({ row: i + 2, field: 'nama', message: 'Nama tidak ditemukan' }); continue; }
+    payloads.push({ ...p, _row: i + 2 });
   }
 
-  // ── PASS 2: Nonaktifkan siswa Aktif yang tidak ada di file ─
-  // Hanya jalan jika file Dapodik berisi NISN (ada minimal 1)
+  // â”€â”€ Load semua data existing sekaligus (bulk lookup) â”€â”€â”€â”€â”€
+  const nisnList = payloads.map(p => p.nisn).filter(Boolean);
+  const existingByNisn = new Map();
+  if (nisnList.length > 0) {
+    const found = await Siswa.findAll({ where: { nisn: nisnList }, attributes: ['id','nisn','nama','tanggal_lahir'] });
+    found.forEach(s => existingByNisn.set(s.nisn, s));
+  }
+  const noNisnPayloads = payloads.filter(p => !p.nisn && p.tanggal_lahir);
+  const existingByNamaTgl = new Map();
+  if (noNisnPayloads.length > 0) {
+    const { Op } = require('sequelize');
+    const found = await Siswa.findAll({
+      where: { nama: noNisnPayloads.map(p => p.nama) },
+      attributes: ['id','nisn','nama','tanggal_lahir'],
+    });
+    found.forEach(s => {
+      if (s.tanggal_lahir)
+        existingByNamaTgl.set(`${s.nama}__${String(s.tanggal_lahir).slice(0,10)}`, s);
+    });
+  }
+
+  const nisnDalamFile = new Set(payloads.map(p => p.nisn).filter(Boolean));
+  const inserted = [], updated = [];
+  const BATCH = 50;
+
+  for (let i = 0; i < payloads.length; i += BATCH) {
+    const batch = payloads.slice(i, i + BATCH);
+    await Promise.all(batch.map(async (payload) => {
+      const { _row, ...data } = payload;
+      try {
+        if (data.nisn) {
+          const ex = existingByNisn.get(data.nisn);
+          if (ex) {
+            await Siswa.update({ ...data, status: 'Aktif' }, { where: { id: ex.id } });
+            syncEvent('siswa.updated', { id: ex.id, ...data });
+            updated.push(data.nama);
+          } else {
+            const s = await Siswa.create(data);
+            syncEvent('siswa.created', s.toJSON());
+            inserted.push(data.nama);
+          }
+        } else {
+          const key = `${data.nama}__${data.tanggal_lahir || ''}`;
+          const ex  = data.tanggal_lahir ? existingByNamaTgl.get(key) : null;
+          if (ex) {
+            await Siswa.update({ ...data, status: 'Aktif' }, { where: { id: ex.id } });
+            syncEvent('siswa.updated', { id: ex.id, ...data });
+            updated.push(data.nama);
+          } else {
+            const s = await Siswa.create(data);
+            syncEvent('siswa.created', s.toJSON());
+            inserted.push(data.nama);
+          }
+        }
+      } catch (e) {
+        errors.push({ row: _row, field: '-', message: e.message });
+      }
+    }));
+  }
+
+  // â”€â”€ Nonaktifkan siswa yang tidak ada di file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let nonaktifCount = 0;
   if (nisnDalamFile.size > 0) {
-    // Ambil semua siswa Aktif yang punya NISN tapi NISN-nya tidak ada di file
     const { Op } = require('sequelize');
     const siswaHilang = await Siswa.findAll({
-      where: {
-        status: 'Aktif',
-        nisn: { [Op.ne]: null, [Op.notIn]: [...nisnDalamFile] },
-      },
-      attributes: ['id', 'nama', 'nisn'],
+      where: { status: 'Aktif', nisn: { [Op.ne]: null, [Op.notIn]: [...nisnDalamFile] } },
+      attributes: ['id','nama','nisn'],
     });
-
-    for (const s of siswaHilang) {
-      await s.update({ status: 'Keluar' });
-      syncEvent('siswa.updated', s.toJSON());
-      dinonaktifkan.push(s.nama);
+    if (siswaHilang.length > 0) {
+      await Siswa.update({ status: 'Keluar' }, { where: { id: siswaHilang.map(s => s.id) } });
+      siswaHilang.forEach(s => syncEvent('siswa.updated', { ...s.toJSON(), status: 'Keluar' }));
+      nonaktifCount = siswaHilang.length;
     }
-    nonaktifCount = dinonaktifkan.length;
   }
 
   await writeAuditLog({
@@ -945,16 +946,13 @@ const importSiswaDapodik = async (req, res) => {
     action: 'IMPORT', resource: 'siswa',
     description: `Sinkron Dapodik: ${inserted.length} baru, ${updated.length} diupdate, ${nonaktifCount} dinonaktifkan, ${errors.length} gagal`,
   });
-
   return success(res,
     { inserted: inserted.length, updated: updated.length, dinonaktifkan: nonaktifCount, errors,
-      // Sertakan header jika semua gagal — untuk diagnosis nama kolom
       ...(inserted.length === 0 && updated.length === 0 ? { headerTerbaca: headerAsli } : {}),
     },
     `Sinkron Dapodik selesai: ${inserted.length} baru, ${updated.length} diupdate, ${nonaktifCount} dinonaktifkan, ${errors.length} gagal`
   );
 };
-
 module.exports = {
   exportGuru, templateGuru, importGuru,
   exportSiswa, templateSiswa, importSiswa,
