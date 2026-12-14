@@ -245,7 +245,7 @@
 
     <!-- Modal Import Dapodik -->
     <ImportExcelModal v-model="showImportDapodik" title="Siswa dari Dapodik" :import-fn="importDapodikFn"
-      :panduan="dapodikPanduan" @imported="handleImported" />
+      :panduan="dapodikPanduan" :show-template="false" @imported="handleImported" />
 
     <!-- Konfirmasi Hapus Massal -->
     <BaseConfirm v-model="showBulkConfirm"

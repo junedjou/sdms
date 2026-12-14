@@ -175,7 +175,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed, getCurrentInstance } from 'vue';
+import { ref, watch, computed } from 'vue';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import BaseModal from './BaseModal.vue';
@@ -186,18 +186,15 @@ import {
 } from '@heroicons/vue/24/outline';
 
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
-  title:      { type: String, default: 'Data' },
-  importFn:   { type: Function, required: true },
-  panduan:    { type: Array, default: null },
+  modelValue:   { type: Boolean, default: false },
+  title:        { type: String, default: 'Data' },
+  importFn:     { type: Function, required: true },
+  panduan:      { type: Array, default: null },
+  showTemplate: { type: Boolean, default: true },
 });
 const emit = defineEmits(['update:modelValue', 'download-template', 'imported']);
 
-// Tampilkan tombol "Download Template" hanya jika ada listener @download-template
-const instance = getCurrentInstance();
-const hasTemplateSlot = computed(() => {
-  return !!(instance?.vnode?.props?.['onDownload-template']);
-});
+const hasTemplateSlot = computed(() => props.showTemplate);
 
 const step      = ref('upload');
 const file      = ref(null);
