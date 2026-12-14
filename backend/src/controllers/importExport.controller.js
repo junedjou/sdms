@@ -19,6 +19,55 @@ const parseExcel = (buffer) => {
   return XLSX.utils.sheet_to_json(ws, { defval: '' });
 };
 
+/**
+ * Baca buffer Excel khusus format Dapodik.
+ * Dapodik mengekspor file dengan baris pertama berisi metadata
+ * (tanggal unduh, nama pengunduh), baris kedua adalah header kolom,
+ * dan baris ketiga kadang sub-header (Data Ayah, Data Ibu, dll).
+ * Fungsi ini mencari baris header yang sesungguhnya secara otomatis.
+ */
+const parseExcelDapodik = (buffer) => {
+  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+
+  // Baca semua sebagai array-of-arrays untuk bisa cek tiap baris
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+  // Cari baris yang mengandung kata "Nama" atau "NISN" — itu baris header
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(aoa.length, 10); i++) {
+    const row = aoa[i].map(c => String(c).trim().toLowerCase());
+    if (row.includes('nama') || row.includes('nisn') || row.includes('nipd')) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+
+  // Buat header dari baris yang ditemukan
+  const headers = aoa[headerRowIdx].map(c => String(c).trim());
+
+  // Baris data dimulai setelah header, skip sub-header jika ada
+  // Sub-header biasanya tidak mengandung NISN/tanggal (isinya label seperti "Nama", "Tahun Lahir")
+  const dataRows = [];
+  for (let i = headerRowIdx + 1; i < aoa.length; i++) {
+    const row = aoa[i];
+    // Skip baris kosong atau sub-header (semua value adalah string pendek tanpa angka panjang)
+    const nisn = String(row[headers.indexOf('NISN')] ?? '').trim();
+    const nipd = String(row[headers.indexOf('NIPD')] ?? '').trim();
+    const nama = String(row[headers.indexOf('Nama')] ?? '').trim();
+    // Skip jika baris tidak punya nama dan tidak punya NISN/NIPD (kemungkinan sub-header)
+    if (!nama && !nisn && !nipd) continue;
+    // Skip jika "nama" isinya label sub-header seperti "Nama" itu sendiri
+    if (nama.toLowerCase() === 'nama' || nama.toLowerCase() === 'tahun lahir') continue;
+
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = row[idx] ?? ''; });
+    dataRows.push(obj);
+  }
+
+  return dataRows;
+};
+
 /** Konversi value ke string bersih, atau null jika kosong */
 const str = (v) => (v !== null && v !== undefined && String(v).trim() !== '' ? String(v).trim() : null);
 
@@ -753,7 +802,7 @@ const importSiswaDapodik = async (req, res) => {
   const kelasList      = await Kelas.findAll({ where: { is_active: true } });
   const kelasMap       = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
 
-  const rows = parseExcel(req.file.buffer);
+  const rows = parseExcelDapodik(req.file.buffer);
 
   // Debug: rekam header asli dari baris pertama untuk bantu diagnosis
   const headerAsli = rows.length > 0 ? Object.keys(rows[0]) : [];
@@ -767,11 +816,11 @@ const importSiswaDapodik = async (req, res) => {
 
   // ── Helper: ekstrak payload dari satu baris Excel ────────
   const extractPayload = (r) => {
-    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-'].includes(String(v).toLowerCase());
+    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-', ''].includes(String(v).toLowerCase().trim());
     const bantuanParts = [];
-    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                   bantuanParts.push('PKH');
-    if (isTruthy(str(pick(r, 'kip', 'penerima kip', 'kip kuliah'))))     bantuanParts.push('KIP');
-    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                   bantuanParts.push('PIP');
+    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                            bantuanParts.push('PKH');
+    if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'kip kuliah')))) bantuanParts.push('KIP');
+    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                            bantuanParts.push('PIP');
     const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
     if (bantuanLain && !['0','tidak','false','no','-'].includes(bantuanLain.toLowerCase())) {
       const up = bantuanLain.toUpperCase();
@@ -784,12 +833,13 @@ const importSiswaDapodik = async (req, res) => {
       ? (jurusanByKode[jurusanRaw.toUpperCase()] ?? jurusanByNama[jurusanRaw.toLowerCase()] ?? null)
       : null;
 
-    const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar');
+    const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar',
+                             'Rombel Saat Ini', 'rombel saat ini');
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
     // Cari kolom nama: coba daftar tetap dulu, lalu fallback ke kolom apapun yg mengandung kata "nama"
     const namaKeys = ['nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name',
-                      'nama lengkap', 'peserta didik'];
+                      'nama lengkap', 'peserta didik', 'Nama'];
     let nama = str(pick(r, ...namaKeys));
     if (!nama) {
       // Fallback: cari key yang mengandung kata "nama" dan nilainya bukan angka
@@ -803,18 +853,18 @@ const importSiswaDapodik = async (req, res) => {
 
     return {
       nama,
-      nisn:                 str(pick(r, 'nisn')),
-      nis:                  str(pick(r, 'nis', 'no induk', 'nomor induk', 'no. induk')),
-      jenis_kelamin:        normJK(pick(r, 'jenis kelamin', 'jenis_kelamin', 'j.k', 'jk', 'kelamin', 'gender')),
-      tempat_lahir:         str(pick(r, 'tempat lahir', 'tempat_lahir', 'kota lahir')),
-      tanggal_lahir:        dateStr(pick(r, 'tanggal lahir', 'tgl lahir', 'tgl_lahir', 'tanggal_lahir', 'tgl. lahir')),
-      agama:                normAgama(pick(r, 'agama')),
-      alamat:               str(pick(r, 'alamat', 'alamat tempat tinggal', 'alamat rumah', 'alamat lengkap')),
-      no_hp:                str(pick(r, 'no telp', 'no hp', 'telepon', 'hp siswa', 'no. hp', 'no_hp', 'handphone')),
+      nisn:                 str(pick(r, 'NISN', 'nisn')),
+      nis:                  str(pick(r, 'NIPD', 'nipd', 'nis', 'no induk', 'nomor induk')),
+      jenis_kelamin:        normJK(pick(r, 'JK', 'jk', 'jenis kelamin', 'jenis_kelamin', 'kelamin', 'gender')),
+      tempat_lahir:         str(pick(r, 'Tempat Lahir', 'tempat lahir', 'tempat_lahir')),
+      tanggal_lahir:        dateStr(pick(r, 'Tanggal Lahir', 'tanggal lahir', 'tgl lahir', 'tgl_lahir')),
+      agama:                normAgama(pick(r, 'Agama', 'agama')),
+      alamat:               str(pick(r, 'Alamat', 'alamat', 'alamat tempat tinggal', 'alamat lengkap')),
+      no_hp:                str(pick(r, 'HP', 'hp', 'Telepon', 'telepon', 'no hp', 'no. hp', 'handphone')),
       nama_ayah:            str(pick(r, 'nama ayah', 'nama_ayah', 'ayah')),
       nama_ibu:             str(pick(r, 'nama ibu', 'nama_ibu', 'ibu')),
       hp_ortu:              str(pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua', 'hp orang tua',
-                                       'no. hp orang tua', 'no hp ortu', 'hp_ortu', 'no telp wali', 'no hp wali')),
+                                       'no. hp orang tua', 'no hp ortu', 'no telp wali')),
       pernah_dapat_bantuan: bantuanParts.length ? bantuanParts.join(', ') : null,
       tahun_masuk:          str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan')),
       jurusan_id,
