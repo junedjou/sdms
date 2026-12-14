@@ -755,6 +755,9 @@ const importSiswaDapodik = async (req, res) => {
 
   const rows = parseExcel(req.file.buffer);
 
+  // Debug: rekam header asli dari baris pertama untuk bantu diagnosis
+  const headerAsli = rows.length > 0 ? Object.keys(rows[0]) : [];
+
   // ── Kumpulkan semua NISN dari file Dapodik ───────────────
   const nisnDalamFile = new Set(
     rows.map(r => str(pick(r, 'nisn'))).filter(Boolean)
@@ -784,8 +787,22 @@ const importSiswaDapodik = async (req, res) => {
     const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar');
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
+    // Cari kolom nama: coba daftar tetap dulu, lalu fallback ke kolom apapun yg mengandung kata "nama"
+    const namaKeys = ['nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name',
+                      'nama lengkap', 'peserta didik'];
+    let nama = str(pick(r, ...namaKeys));
+    if (!nama) {
+      // Fallback: cari key yang mengandung kata "nama" dan nilainya bukan angka
+      const fallbackKey = Object.keys(r).find(k => {
+        const kl = normKey(k);
+        return kl.includes('nama') && !kl.includes('ayah') && !kl.includes('ibu')
+               && !kl.includes('sekolah') && !kl.includes('jurusan') && !kl.includes('rombel');
+      });
+      if (fallbackKey) nama = str(r[fallbackKey]);
+    }
+
     return {
-      nama:                 str(pick(r, 'nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name')),
+      nama,
       nisn:                 str(pick(r, 'nisn')),
       nis:                  str(pick(r, 'nis', 'no induk', 'nomor induk', 'no. induk')),
       jenis_kelamin:        normJK(pick(r, 'jenis kelamin', 'jenis_kelamin', 'j.k', 'jk', 'kelamin', 'gender')),
@@ -880,7 +897,10 @@ const importSiswaDapodik = async (req, res) => {
   });
 
   return success(res,
-    { inserted: inserted.length, updated: updated.length, dinonaktifkan: nonaktifCount, errors },
+    { inserted: inserted.length, updated: updated.length, dinonaktifkan: nonaktifCount, errors,
+      // Sertakan header jika semua gagal — untuk diagnosis nama kolom
+      ...(inserted.length === 0 && updated.length === 0 ? { headerTerbaca: headerAsli } : {}),
+    },
     `Sinkron Dapodik selesai: ${inserted.length} baru, ${updated.length} diupdate, ${nonaktifCount} dinonaktifkan, ${errors.length} gagal`
   );
 };
