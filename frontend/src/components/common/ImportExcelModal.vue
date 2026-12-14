@@ -4,8 +4,8 @@
     <!-- ── Step 1: Upload ──────────────────────────────────── -->
     <div v-if="step === 'upload'" class="space-y-5">
 
-      <!-- Download template -->
-      <div class="flex items-center justify-between p-4 rounded-xl bg-primary-50 border border-primary-100">
+      <!-- Download template — só mostrado se o pai emitir 'download-template' -->
+      <div v-if="hasTemplateSlot" class="flex items-center justify-between p-4 rounded-xl bg-primary-50 border border-primary-100">
         <div class="flex items-center gap-3">
           <div class="w-9 h-9 rounded-xl bg-primary-100 flex items-center justify-center">
             <DocumentArrowDownIcon class="w-5 h-5 text-primary-600" />
@@ -28,11 +28,16 @@
           Panduan Import
         </p>
         <ul class="text-xs text-amber-700 space-y-1 list-disc list-inside">
-          <li>Baris pertama adalah header — <strong>jangan diubah</strong></li>
-          <li>Kolom bertanda <strong>*</strong> wajib diisi</li>
-          <li>Format tanggal: <strong>YYYY-MM-DD</strong> (contoh: 2024-08-01)</li>
-          <li>Jenis kelamin: <strong>L</strong> atau <strong>P</strong></li>
-          <li>Gunakan kode jurusan sesuai data master (contoh: TKJ, RPL)</li>
+          <template v-if="panduan && panduan.length">
+            <li v-for="(item, i) in panduan" :key="i">{{ item }}</li>
+          </template>
+          <template v-else>
+            <li>Baris pertama adalah header — <strong>jangan diubah</strong></li>
+            <li>Kolom bertanda <strong>*</strong> wajib diisi</li>
+            <li>Format tanggal: <strong>YYYY-MM-DD</strong> (contoh: 2024-08-01)</li>
+            <li>Jenis kelamin: <strong>L</strong> atau <strong>P</strong></li>
+            <li>Gunakan kode jurusan sesuai data master (contoh: TKJ, RPL)</li>
+          </template>
         </ul>
       </div>
 
@@ -170,7 +175,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, computed, getCurrentInstance } from 'vue';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import BaseModal from './BaseModal.vue';
@@ -184,8 +189,15 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   title:      { type: String, default: 'Data' },
   importFn:   { type: Function, required: true },
+  panduan:    { type: Array, default: null },
 });
 const emit = defineEmits(['update:modelValue', 'download-template', 'imported']);
+
+// Tampilkan tombol "Download Template" hanya jika ada listener @download-template
+const instance = getCurrentInstance();
+const hasTemplateSlot = computed(() => {
+  return !!(instance?.vnode?.props?.['onDownload-template']);
+});
 
 const step      = ref('upload');
 const file      = ref(null);

@@ -137,6 +137,7 @@ export const masterService = {
   siswaBulkLuluskan:      (data) => api.post('/master/siswa/bulk-luluskan', data),
   siswaNaikKelas:         (data) => api.post('/master/siswa/naik-kelas', data),
   siswaImport:   (fd)     => api.post('/master/siswa/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  siswaImportDapodik: (fd) => api.post('/master/siswa/import-dapodik', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
 
   // Pegawai
   pegawaiList:     (params) => api.get('/master/pegawai', { params }),

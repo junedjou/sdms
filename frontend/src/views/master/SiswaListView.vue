@@ -15,6 +15,10 @@
             <ArrowUpTrayIcon class="w-3.5 h-3.5" />
             <span class="hidden sm:inline">Import</span>
           </button>
+          <button v-if="authStore.hasPermission('siswa:create')" @click="showImportDapodik = true" class="btn-secondary btn-sm gap-1.5">
+            <ArrowUpTrayIcon class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">Import Dapodik</span>
+          </button>
         </div>
         <button v-if="authStore.hasPermission('siswa:create')" @click="openForm()" class="btn-primary">
           <PlusIcon class="w-4 h-4" /> <span class="hidden sm:inline">Tambah</span> Siswa
@@ -238,6 +242,10 @@
 
     <ImportExcelModal v-model="showImport" title="Siswa" :import-fn="importFn"
       @download-template="doTemplate" @imported="handleImported" />
+
+    <!-- Modal Import Dapodik -->
+    <ImportExcelModal v-model="showImportDapodik" title="Siswa dari Dapodik" :import-fn="importDapodikFn"
+      :panduan="dapodikPanduan" @imported="handleImported" />
 
     <!-- Konfirmasi Hapus Massal -->
     <BaseConfirm v-model="showBulkConfirm"
@@ -608,6 +616,16 @@ const { showImport, doTemplate, importFn, handleImported } = useExcelIO({
   label:      'siswa',
   onImported: () => fetchData(),
 });
+
+// ── Import Dapodik ────────────────────────────────────────────
+const showImportDapodik = ref(false);
+const importDapodikFn   = masterService.siswaImportDapodik;
+const dapodikPanduan = [
+  'Upload file Excel hasil download dari Dapodik (menu Peserta Didik → Export Excel)',
+  'Kolom akan dipetakan otomatis — tidak perlu mengubah format file',
+  'Siswa yang NISN-nya sudah terdaftar akan dilewati',
+  'Kelas dan Jurusan dicocokkan dengan data master sekolah',
+];
 
 // Export dengan filter aktif
 const exporting = ref(false);

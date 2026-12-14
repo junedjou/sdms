@@ -691,6 +691,181 @@ const importUsers = async (req, res) => {
   );
 };
 
+// ============================================================
+// SISWA — Import dari file Excel Dapodik
+// ============================================================
+//
+// Dapodik mengekspor data peserta didik dengan header bervariasi
+// tergantung versi, tapi kolom inti selalu ada.  Pemetaan di bawah
+// mencakup versi 2022–2024.  Kolom tidak wajib boleh kosong.
+//
+// Header Dapodik (kunci lowercase / trim) → field Siswa:
+//   nama_lengkap / nama siswa / nama peserta didik  → nama
+//   nisn                                            → nisn
+//   nis / no induk                                  → nis
+//   jenis kelamin / j.k / jk                        → jenis_kelamin
+//   tempat lahir / tempat_lahir                     → tempat_lahir
+//   tanggal lahir / tgl lahir / tgl_lahir           → tanggal_lahir
+//   agama                                           → agama
+//   alamat / alamat tempat tinggal                  → alamat
+//   no telp / no hp / telepon / hp siswa            → no_hp
+//   nama ayah / nama_ayah                           → nama_ayah
+//   nama ibu / nama_ibu                             → nama_ibu
+//   no telp ayah / no hp ayah / telepon orang tua   → hp_ortu
+//   kelas / rombel / nama rombel                    → (lookup kelas_id)
+//   kompetensi keahlian / jurusan / program keahlian → (lookup jurusan_id)
+//   tahun masuk / tahun angkatan / angkatan         → tahun_masuk
+//   pkh / kip / pip / penerima bantuan              → pernah_dapat_bantuan
+
+/** Normalise header Dapodik: lowercase + trim */
+const normKey = (k) => String(k).toLowerCase().trim();
+
+/** Ambil nilai dari row menggunakan banyak kemungkinan key */
+const pick = (row, ...keys) => {
+  const nk = Object.fromEntries(Object.entries(row).map(([k, v]) => [normKey(k), v]));
+  for (const k of keys) {
+    const v = nk[normKey(k)];
+    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+  }
+  return null;
+};
+
+/** Normalise agama: Dapodik kadang pakai angka kode */
+const normAgama = (v) => {
+  if (!v) return null;
+  const s = String(v).trim();
+  const map = {
+    '1': 'Islam', '2': 'Kristen', '3': 'Katolik', '4': 'Hindu', '5': 'Buddha', '6': 'Konghucu',
+    'islam': 'Islam', 'kristen': 'Kristen', 'kristen protestan': 'Kristen',
+    'katolik': 'Katolik', 'hindu': 'Hindu', 'buddha': 'Buddha', 'budha': 'Buddha',
+    'konghucu': 'Konghucu',
+  };
+  return map[s.toLowerCase()] ?? (s.length <= 10 ? s : null);
+};
+
+const importSiswaDapodik = async (req, res) => {
+  if (!req.file) return badRequest(res, 'File Excel Dapodik wajib diupload');
+
+  const jurusanList = await Jurusan.findAll({ where: { is_active: true } });
+  // Buat map dari nama jurusan (lowercase) DAN kode jurusan → id
+  const jurusanByKode = Object.fromEntries(jurusanList.map(j => [j.kode.toUpperCase(), j.id]));
+  const jurusanByNama = Object.fromEntries(jurusanList.map(j => [j.nama.toLowerCase(), j.id]));
+
+  const kelasList = await Kelas.findAll({ where: { is_active: true } });
+  const kelasMap  = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
+
+  const rows = parseExcel(req.file.buffer);
+  const ok = [], errors = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const row = i + 2;
+
+    // ── Nama (wajib) ───────────────────────────────────────────
+    const nama = str(
+      pick(r, 'nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name')
+    );
+    if (!nama) { errors.push({ row, field: 'nama', message: 'Nama tidak ditemukan' }); continue; }
+
+    // ── NISN ──────────────────────────────────────────────────
+    const nisn = str(pick(r, 'nisn'));
+    if (nisn) {
+      const dup = await Siswa.findOne({ where: { nisn } });
+      if (dup) { errors.push({ row, field: 'nisn', message: `NISN ${nisn} sudah terdaftar (${dup.nama})` }); continue; }
+    }
+
+    // ── Jenis kelamin ─────────────────────────────────────────
+    const jkRaw = pick(r, 'jenis kelamin', 'jenis_kelamin', 'j.k', 'jk', 'kelamin', 'gender');
+    const jenis_kelamin = normJK(jkRaw);
+
+    // ── Tanggal lahir ─────────────────────────────────────────
+    const tglRaw = pick(r, 'tanggal lahir', 'tgl lahir', 'tgl_lahir', 'tanggal_lahir', 'tgl. lahir');
+    const tanggal_lahir = dateStr(tglRaw);
+
+    // ── Kelas (lookup) ─────────────────────────────────────────
+    const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar');
+    const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
+
+    // ── Jurusan (lookup by nama atau kode) ────────────────────
+    const jurusanRaw = pick(r,
+      'kompetensi keahlian', 'program keahlian', 'bidang keahlian',
+      'jurusan', 'jurusan_kode', 'kode jurusan', 'nama jurusan',
+    );
+    let jurusan_id = null;
+    if (jurusanRaw) {
+      jurusan_id = jurusanByKode[jurusanRaw.toUpperCase()]
+        ?? jurusanByNama[jurusanRaw.toLowerCase()]
+        ?? null;
+    }
+
+    // ── Tahun masuk ───────────────────────────────────────────
+    const tahunRaw = pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan', 'tahun ajaran masuk');
+    const tahun_masuk = str(tahunRaw);
+
+    // ── Bantuan sosial ───────────────────────────────────────
+    // Dapodik: kolom terpisah PKH, KIP, PIP. Gabung jika lebih dari satu.
+    const bantuanParts = [];
+    const pkh = str(pick(r, 'pkh', 'penerima pkh'));
+    const kip = str(pick(r, 'kip', 'penerima kip', 'kip kuliah'));
+    const pip = str(pick(r, 'pip', 'penerima pip'));
+    const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
+
+    // Dapodik sering memakai '1'/'Ya'/'true' sebagai penanda aktif
+    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-'].includes(v.toLowerCase());
+    if (isTruthy(pkh)) bantuanParts.push('PKH');
+    if (isTruthy(kip)) bantuanParts.push('KIP');
+    if (isTruthy(pip)) bantuanParts.push('PIP');
+    if (bantuanLain && !['0', 'tidak', 'false', 'no', '-'].includes(bantuanLain.toLowerCase())) {
+      // Hindari duplikasi jika sudah masuk di atas
+      const upper = bantuanLain.toUpperCase();
+      if (!bantuanParts.includes(upper)) bantuanParts.push(bantuanLain);
+    }
+    const pernah_dapat_bantuan = bantuanParts.length ? bantuanParts.join(', ') : null;
+
+    // ── HP orang tua: coba beberapa kemungkinan kolom ─────────
+    const hp_ortu = str(
+      pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua', 'hp orang tua',
+              'no. hp orang tua', 'no hp ortu', 'hp_ortu', 'no telp wali',
+              'no hp wali', 'telepon wali')
+    );
+
+    try {
+      const siswa = await Siswa.create({
+        nama,
+        nisn,
+        nis:           str(pick(r, 'nis', 'no induk', 'nomor induk', 'no. induk')),
+        jenis_kelamin,
+        tempat_lahir:  str(pick(r, 'tempat lahir', 'tempat_lahir', 'kota lahir')),
+        tanggal_lahir,
+        agama:         normAgama(pick(r, 'agama')),
+        alamat:        str(pick(r, 'alamat', 'alamat tempat tinggal', 'alamat rumah', 'alamat lengkap')),
+        no_hp:         str(pick(r, 'no telp', 'no hp', 'telepon', 'hp siswa', 'no. hp', 'no_hp', 'handphone')),
+        nama_ayah:     str(pick(r, 'nama ayah', 'nama_ayah', 'ayah')),
+        nama_ibu:      str(pick(r, 'nama ibu', 'nama_ibu', 'ibu')),
+        hp_ortu,
+        pernah_dapat_bantuan,
+        jurusan_id,
+        kelas_id,
+        tahun_masuk,
+        status: 'Aktif',
+      });
+      syncEvent('siswa.created', siswa.toJSON());
+      ok.push(nama);
+    } catch (e) {
+      errors.push({ row, field: '-', message: e.message });
+    }
+  }
+
+  await writeAuditLog({
+    userId: req.user.id, username: req.user.username,
+    action: 'IMPORT', resource: 'siswa',
+    description: `Import Dapodik: ${ok.length} berhasil, ${errors.length} gagal`,
+  });
+  return success(res, { imported: ok.length, errors },
+    `${ok.length} siswa Dapodik berhasil diimport, ${errors.length} gagal`
+  );
+};
+
 module.exports = {
   exportGuru, templateGuru, importGuru,
   exportSiswa, templateSiswa, importSiswa,
@@ -699,4 +874,5 @@ module.exports = {
   exportKelas, templateKelas, importKelas,
   exportMapel, templateMapel, importMapel,
   exportUsers, templateUsers, importUsers,
+  importSiswaDapodik,
 };
