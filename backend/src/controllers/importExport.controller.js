@@ -746,123 +746,142 @@ const normAgama = (v) => {
 const importSiswaDapodik = async (req, res) => {
   if (!req.file) return badRequest(res, 'File Excel Dapodik wajib diupload');
 
-  const jurusanList = await Jurusan.findAll({ where: { is_active: true } });
-  // Buat map dari nama jurusan (lowercase) DAN kode jurusan → id
-  const jurusanByKode = Object.fromEntries(jurusanList.map(j => [j.kode.toUpperCase(), j.id]));
-  const jurusanByNama = Object.fromEntries(jurusanList.map(j => [j.nama.toLowerCase(), j.id]));
-
-  const kelasList = await Kelas.findAll({ where: { is_active: true } });
-  const kelasMap  = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
+  // ── Lookup master data ────────────────────────────────────
+  const jurusanList    = await Jurusan.findAll({ where: { is_active: true } });
+  const jurusanByKode  = Object.fromEntries(jurusanList.map(j => [j.kode.toUpperCase(), j.id]));
+  const jurusanByNama  = Object.fromEntries(jurusanList.map(j => [j.nama.toLowerCase(), j.id]));
+  const kelasList      = await Kelas.findAll({ where: { is_active: true } });
+  const kelasMap       = Object.fromEntries(kelasList.map(k => [k.nama.toUpperCase(), k.id]));
 
   const rows = parseExcel(req.file.buffer);
-  const ok = [], errors = [];
 
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const row = i + 2;
+  // ── Kumpulkan semua NISN dari file Dapodik ───────────────
+  const nisnDalamFile = new Set(
+    rows.map(r => str(pick(r, 'nisn'))).filter(Boolean)
+  );
 
-    // ── Nama (wajib) ───────────────────────────────────────────
-    const nama = str(
-      pick(r, 'nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name')
-    );
-    if (!nama) { errors.push({ row, field: 'nama', message: 'Nama tidak ditemukan' }); continue; }
+  const inserted = [], updated = [], dinonaktifkan = [], errors = [];
 
-    // ── NISN ──────────────────────────────────────────────────
-    const nisn = str(pick(r, 'nisn'));
-    if (nisn) {
-      const dup = await Siswa.findOne({ where: { nisn } });
-      if (dup) { errors.push({ row, field: 'nisn', message: `NISN ${nisn} sudah terdaftar (${dup.nama})` }); continue; }
+  // ── Helper: ekstrak payload dari satu baris Excel ────────
+  const extractPayload = (r) => {
+    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-'].includes(String(v).toLowerCase());
+    const bantuanParts = [];
+    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                   bantuanParts.push('PKH');
+    if (isTruthy(str(pick(r, 'kip', 'penerima kip', 'kip kuliah'))))     bantuanParts.push('KIP');
+    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                   bantuanParts.push('PIP');
+    const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
+    if (bantuanLain && !['0','tidak','false','no','-'].includes(bantuanLain.toLowerCase())) {
+      const up = bantuanLain.toUpperCase();
+      if (!bantuanParts.includes(up)) bantuanParts.push(bantuanLain);
     }
 
-    // ── Jenis kelamin ─────────────────────────────────────────
-    const jkRaw = pick(r, 'jenis kelamin', 'jenis_kelamin', 'j.k', 'jk', 'kelamin', 'gender');
-    const jenis_kelamin = normJK(jkRaw);
+    const jurusanRaw = pick(r, 'kompetensi keahlian', 'program keahlian', 'bidang keahlian',
+                               'jurusan', 'jurusan_kode', 'kode jurusan', 'nama jurusan');
+    const jurusan_id = jurusanRaw
+      ? (jurusanByKode[jurusanRaw.toUpperCase()] ?? jurusanByNama[jurusanRaw.toLowerCase()] ?? null)
+      : null;
 
-    // ── Tanggal lahir ─────────────────────────────────────────
-    const tglRaw = pick(r, 'tanggal lahir', 'tgl lahir', 'tgl_lahir', 'tanggal_lahir', 'tgl. lahir');
-    const tanggal_lahir = dateStr(tglRaw);
-
-    // ── Kelas (lookup) ─────────────────────────────────────────
     const kelasRaw = pick(r, 'kelas', 'rombel', 'nama rombel', 'nama_rombel', 'rombongan belajar');
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
-    // ── Jurusan (lookup by nama atau kode) ────────────────────
-    const jurusanRaw = pick(r,
-      'kompetensi keahlian', 'program keahlian', 'bidang keahlian',
-      'jurusan', 'jurusan_kode', 'kode jurusan', 'nama jurusan',
-    );
-    let jurusan_id = null;
-    if (jurusanRaw) {
-      jurusan_id = jurusanByKode[jurusanRaw.toUpperCase()]
-        ?? jurusanByNama[jurusanRaw.toLowerCase()]
-        ?? null;
+    return {
+      nama:                 str(pick(r, 'nama_lengkap', 'nama siswa', 'nama peserta didik', 'nama', 'name')),
+      nisn:                 str(pick(r, 'nisn')),
+      nis:                  str(pick(r, 'nis', 'no induk', 'nomor induk', 'no. induk')),
+      jenis_kelamin:        normJK(pick(r, 'jenis kelamin', 'jenis_kelamin', 'j.k', 'jk', 'kelamin', 'gender')),
+      tempat_lahir:         str(pick(r, 'tempat lahir', 'tempat_lahir', 'kota lahir')),
+      tanggal_lahir:        dateStr(pick(r, 'tanggal lahir', 'tgl lahir', 'tgl_lahir', 'tanggal_lahir', 'tgl. lahir')),
+      agama:                normAgama(pick(r, 'agama')),
+      alamat:               str(pick(r, 'alamat', 'alamat tempat tinggal', 'alamat rumah', 'alamat lengkap')),
+      no_hp:                str(pick(r, 'no telp', 'no hp', 'telepon', 'hp siswa', 'no. hp', 'no_hp', 'handphone')),
+      nama_ayah:            str(pick(r, 'nama ayah', 'nama_ayah', 'ayah')),
+      nama_ibu:             str(pick(r, 'nama ibu', 'nama_ibu', 'ibu')),
+      hp_ortu:              str(pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua', 'hp orang tua',
+                                       'no. hp orang tua', 'no hp ortu', 'hp_ortu', 'no telp wali', 'no hp wali')),
+      pernah_dapat_bantuan: bantuanParts.length ? bantuanParts.join(', ') : null,
+      tahun_masuk:          str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan')),
+      jurusan_id,
+      kelas_id,
+      status: 'Aktif',
+    };
+  };
+
+  // ── PASS 1: Insert / Update tiap baris ───────────────────
+  for (let i = 0; i < rows.length; i++) {
+    const r   = rows[i];
+    const row = i + 2;
+    const payload = extractPayload(r);
+
+    if (!payload.nama) {
+      errors.push({ row, field: 'nama', message: 'Nama tidak ditemukan' }); continue;
     }
-
-    // ── Tahun masuk ───────────────────────────────────────────
-    const tahunRaw = pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan', 'tahun ajaran masuk');
-    const tahun_masuk = str(tahunRaw);
-
-    // ── Bantuan sosial ───────────────────────────────────────
-    // Dapodik: kolom terpisah PKH, KIP, PIP. Gabung jika lebih dari satu.
-    const bantuanParts = [];
-    const pkh = str(pick(r, 'pkh', 'penerima pkh'));
-    const kip = str(pick(r, 'kip', 'penerima kip', 'kip kuliah'));
-    const pip = str(pick(r, 'pip', 'penerima pip'));
-    const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
-
-    // Dapodik sering memakai '1'/'Ya'/'true' sebagai penanda aktif
-    const isTruthy = (v) => v && !['0', 'tidak', 'false', 'no', '-'].includes(v.toLowerCase());
-    if (isTruthy(pkh)) bantuanParts.push('PKH');
-    if (isTruthy(kip)) bantuanParts.push('KIP');
-    if (isTruthy(pip)) bantuanParts.push('PIP');
-    if (bantuanLain && !['0', 'tidak', 'false', 'no', '-'].includes(bantuanLain.toLowerCase())) {
-      // Hindari duplikasi jika sudah masuk di atas
-      const upper = bantuanLain.toUpperCase();
-      if (!bantuanParts.includes(upper)) bantuanParts.push(bantuanLain);
-    }
-    const pernah_dapat_bantuan = bantuanParts.length ? bantuanParts.join(', ') : null;
-
-    // ── HP orang tua: coba beberapa kemungkinan kolom ─────────
-    const hp_ortu = str(
-      pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua', 'hp orang tua',
-              'no. hp orang tua', 'no hp ortu', 'hp_ortu', 'no telp wali',
-              'no hp wali', 'telepon wali')
-    );
 
     try {
-      const siswa = await Siswa.create({
-        nama,
-        nisn,
-        nis:           str(pick(r, 'nis', 'no induk', 'nomor induk', 'no. induk')),
-        jenis_kelamin,
-        tempat_lahir:  str(pick(r, 'tempat lahir', 'tempat_lahir', 'kota lahir')),
-        tanggal_lahir,
-        agama:         normAgama(pick(r, 'agama')),
-        alamat:        str(pick(r, 'alamat', 'alamat tempat tinggal', 'alamat rumah', 'alamat lengkap')),
-        no_hp:         str(pick(r, 'no telp', 'no hp', 'telepon', 'hp siswa', 'no. hp', 'no_hp', 'handphone')),
-        nama_ayah:     str(pick(r, 'nama ayah', 'nama_ayah', 'ayah')),
-        nama_ibu:      str(pick(r, 'nama ibu', 'nama_ibu', 'ibu')),
-        hp_ortu,
-        pernah_dapat_bantuan,
-        jurusan_id,
-        kelas_id,
-        tahun_masuk,
-        status: 'Aktif',
-      });
-      syncEvent('siswa.created', siswa.toJSON());
-      ok.push(nama);
+      if (payload.nisn) {
+        // Cari berdasarkan NISN
+        const existing = await Siswa.findOne({ where: { nisn: payload.nisn } });
+        if (existing) {
+          // UPDATE — data berubah saja yang di-patch, status dikembalikan Aktif
+          await existing.update({ ...payload, status: 'Aktif' });
+          syncEvent('siswa.updated', existing.toJSON());
+          updated.push(payload.nama);
+        } else {
+          // INSERT baru
+          const siswa = await Siswa.create(payload);
+          syncEvent('siswa.created', siswa.toJSON());
+          inserted.push(payload.nama);
+        }
+      } else {
+        // Tidak ada NISN — coba cocokkan nama + tanggal lahir agar tidak duplikat
+        const existing = payload.tanggal_lahir
+          ? await Siswa.findOne({ where: { nama: payload.nama, tanggal_lahir: payload.tanggal_lahir } })
+          : null;
+        if (existing) {
+          await existing.update({ ...payload, status: 'Aktif' });
+          syncEvent('siswa.updated', existing.toJSON());
+          updated.push(payload.nama);
+        } else {
+          const siswa = await Siswa.create(payload);
+          syncEvent('siswa.created', siswa.toJSON());
+          inserted.push(payload.nama);
+        }
+      }
     } catch (e) {
       errors.push({ row, field: '-', message: e.message });
     }
   }
 
+  // ── PASS 2: Nonaktifkan siswa Aktif yang tidak ada di file ─
+  // Hanya jalan jika file Dapodik berisi NISN (ada minimal 1)
+  let nonaktifCount = 0;
+  if (nisnDalamFile.size > 0) {
+    // Ambil semua siswa Aktif yang punya NISN tapi NISN-nya tidak ada di file
+    const { Op } = require('sequelize');
+    const siswaHilang = await Siswa.findAll({
+      where: {
+        status: 'Aktif',
+        nisn: { [Op.ne]: null, [Op.notIn]: [...nisnDalamFile] },
+      },
+      attributes: ['id', 'nama', 'nisn'],
+    });
+
+    for (const s of siswaHilang) {
+      await s.update({ status: 'Keluar' });
+      syncEvent('siswa.updated', s.toJSON());
+      dinonaktifkan.push(s.nama);
+    }
+    nonaktifCount = dinonaktifkan.length;
+  }
+
   await writeAuditLog({
     userId: req.user.id, username: req.user.username,
     action: 'IMPORT', resource: 'siswa',
-    description: `Import Dapodik: ${ok.length} berhasil, ${errors.length} gagal`,
+    description: `Sinkron Dapodik: ${inserted.length} baru, ${updated.length} diupdate, ${nonaktifCount} dinonaktifkan, ${errors.length} gagal`,
   });
-  return success(res, { imported: ok.length, errors },
-    `${ok.length} siswa Dapodik berhasil diimport, ${errors.length} gagal`
+
+  return success(res,
+    { inserted: inserted.length, updated: updated.length, dinonaktifkan: nonaktifCount, errors },
+    `Sinkron Dapodik selesai: ${inserted.length} baru, ${updated.length} diupdate, ${nonaktifCount} dinonaktifkan, ${errors.length} gagal`
   );
 };
 

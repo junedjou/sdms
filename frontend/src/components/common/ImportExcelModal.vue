@@ -84,23 +84,42 @@
 
     <!-- ── Step 2: Result ──────────────────────────────────── -->
     <div v-else-if="step === 'result'" class="space-y-4">
-      <!-- Summary -->
-      <div class="grid grid-cols-2 gap-3">
-        <div class="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
-          <CheckCircleIcon class="w-8 h-8 text-emerald-500 flex-shrink-0" />
-          <div>
-            <p class="text-2xl font-bold text-emerald-700">{{ result.imported }}</p>
-            <p class="text-xs text-emerald-600 font-medium">Berhasil diimport</p>
+      <!-- Summary — mode sinkronisasi (Dapodik) -->
+      <template v-if="result.inserted !== undefined">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="flex flex-col items-center p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+            <p class="text-2xl font-bold text-emerald-700">{{ result.inserted }}</p>
+            <p class="text-xs text-emerald-600 font-medium text-center mt-0.5">Siswa baru</p>
+          </div>
+          <div class="flex flex-col items-center p-3 rounded-xl bg-blue-50 border border-blue-100">
+            <p class="text-2xl font-bold text-blue-700">{{ result.updated }}</p>
+            <p class="text-xs text-blue-600 font-medium text-center mt-0.5">Diperbarui</p>
+          </div>
+          <div class="flex flex-col items-center p-3 rounded-xl bg-amber-50 border border-amber-100">
+            <p class="text-2xl font-bold text-amber-700">{{ result.dinonaktifkan }}</p>
+            <p class="text-xs text-amber-600 font-medium text-center mt-0.5">Dinonaktifkan</p>
           </div>
         </div>
-        <div class="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-100">
-          <XCircleIcon class="w-8 h-8 text-red-400 flex-shrink-0" />
-          <div>
-            <p class="text-2xl font-bold text-red-600">{{ result.errors.length }}</p>
-            <p class="text-xs text-red-500 font-medium">Baris gagal</p>
+      </template>
+      <!-- Summary — mode import biasa -->
+      <template v-else>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
+            <CheckCircleIcon class="w-8 h-8 text-emerald-500 flex-shrink-0" />
+            <div>
+              <p class="text-2xl font-bold text-emerald-700">{{ result.imported }}</p>
+              <p class="text-xs text-emerald-600 font-medium">Berhasil diimport</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-100">
+            <XCircleIcon class="w-8 h-8 text-red-400 flex-shrink-0" />
+            <div>
+              <p class="text-2xl font-bold text-red-600">{{ result.errors.length }}</p>
+              <p class="text-xs text-red-500 font-medium">Baris gagal</p>
+            </div>
           </div>
         </div>
-      </div>
+      </template>
 
       <!-- Tabel error jika ada -->
       <div v-if="result.errors.length" class="space-y-2">
