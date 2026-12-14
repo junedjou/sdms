@@ -6,7 +6,7 @@ import axios from 'axios';
  */
 const api = axios.create({
   baseURL: '/api/v1',
-  timeout: 15000,
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -137,7 +137,7 @@ export const masterService = {
   siswaBulkLuluskan:      (data) => api.post('/master/siswa/bulk-luluskan', data),
   siswaNaikKelas:         (data) => api.post('/master/siswa/naik-kelas', data),
   siswaImport:   (fd)     => api.post('/master/siswa/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
-  siswaImportDapodik: (fd) => api.post('/master/siswa/import-dapodik', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  siswaImportDapodik: (fd) => api.post('/master/siswa/import-dapodik', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
 
   // Pegawai
   pegawaiList:     (params) => api.get('/master/pegawai', { params }),

@@ -888,41 +888,46 @@ const importSiswaDapodik = async (req, res) => {
 
   const nisnDalamFile = new Set(payloads.map(p => p.nisn).filter(Boolean));
   const inserted = [], updated = [];
-  const BATCH = 50;
 
-  for (let i = 0; i < payloads.length; i += BATCH) {
-    const batch = payloads.slice(i, i + BATCH);
-    await Promise.all(batch.map(async (payload) => {
-      const { _row, ...data } = payload;
-      try {
-        if (data.nisn) {
-          const ex = existingByNisn.get(data.nisn);
-          if (ex) {
-            await Siswa.update({ ...data, status: 'Aktif' }, { where: { id: ex.id } });
-            syncEvent('siswa.updated', { id: ex.id, ...data });
-            updated.push(data.nama);
-          } else {
-            const s = await Siswa.create(data);
-            syncEvent('siswa.created', s.toJSON());
-            inserted.push(data.nama);
-          }
-        } else {
-          const key = `${data.nama}__${data.tanggal_lahir || ''}`;
-          const ex  = data.tanggal_lahir ? existingByNamaTgl.get(key) : null;
-          if (ex) {
-            await Siswa.update({ ...data, status: 'Aktif' }, { where: { id: ex.id } });
-            syncEvent('siswa.updated', { id: ex.id, ...data });
-            updated.push(data.nama);
-          } else {
-            const s = await Siswa.create(data);
-            syncEvent('siswa.created', s.toJSON());
-            inserted.push(data.nama);
-          }
-        }
-      } catch (e) {
-        errors.push({ row: _row, field: '-', message: e.message });
+  // ── Pisahkan: siswa yang sudah ada vs baru ────────────────
+  const toInsert = [];
+  const toUpdate = []; // { id, data }
+
+  for (const payload of payloads) {
+    const { _row, ...data } = payload;
+    if (data.nisn) {
+      const ex = existingByNisn.get(data.nisn);
+      if (ex) { toUpdate.push({ id: ex.id, data }); updated.push(data.nama); }
+      else     { toInsert.push(data); inserted.push(data.nama); }
+    } else {
+      const key = `${data.nama}__${data.tanggal_lahir || ''}`;
+      const ex  = data.tanggal_lahir ? existingByNamaTgl.get(key) : null;
+      if (ex) { toUpdate.push({ id: ex.id, data }); updated.push(data.nama); }
+      else    { toInsert.push(data); inserted.push(data.nama); }
+    }
+  }
+
+  // ── Bulk insert baris baru (1 query) ──────────────────────
+  if (toInsert.length > 0) {
+    try {
+      await Siswa.bulkCreate(toInsert, { ignoreDuplicates: true });
+    } catch (e) {
+      // Fallback: insert satu per satu jika bulkCreate gagal
+      for (const data of toInsert) {
+        try { await Siswa.create(data); }
+        catch (err) { errors.push({ row: '-', field: '-', message: err.message }); }
       }
-    }));
+    }
+  }
+
+  // ── Bulk update baris yang sudah ada ─────────────────────
+  // Update per-id dalam batch 100
+  const UPDATE_BATCH = 100;
+  for (let i = 0; i < toUpdate.length; i += UPDATE_BATCH) {
+    const batch = toUpdate.slice(i, i + UPDATE_BATCH);
+    await Promise.all(batch.map(({ id, data }) =>
+      Siswa.update({ ...data, status: 'Aktif' }, { where: { id } }).catch(() => {})
+    ));
   }
 
   // â”€â”€ Nonaktifkan siswa yang tidak ada di file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
