@@ -85,9 +85,25 @@
                   <input type="checkbox" class="rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
                     :checked="isAllSelected" :indeterminate="isPartialSelected" @change="toggleAll" />
                 </th>
-                <th>Nama</th>
+                <th>
+                  <button @click="toggleSort('nama')" class="flex items-center gap-1 hover:text-primary-600 transition-colors font-semibold">
+                    Nama
+                    <span class="flex flex-col leading-none">
+                      <svg class="w-2.5 h-2.5" :class="sortBy === 'nama' && sortOrder === 'ASC' ? 'text-primary-600' : 'text-gray-300'" viewBox="0 0 10 6" fill="currentColor"><path d="M5 0L10 6H0z"/></svg>
+                      <svg class="w-2.5 h-2.5" :class="sortBy === 'nama' && sortOrder === 'DESC' ? 'text-primary-600' : 'text-gray-300'" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10z"/></svg>
+                    </span>
+                  </button>
+                </th>
                 <th>NISN / NIS</th>
-                <th>Kelas</th>
+                <th>
+                  <button @click="toggleSort('kelas')" class="flex items-center gap-1 hover:text-primary-600 transition-colors font-semibold">
+                    Kelas
+                    <span class="flex flex-col leading-none">
+                      <svg class="w-2.5 h-2.5" :class="sortBy === 'kelas' && sortOrder === 'ASC' ? 'text-primary-600' : 'text-gray-300'" viewBox="0 0 10 6" fill="currentColor"><path d="M5 0L10 6H0z"/></svg>
+                      <svg class="w-2.5 h-2.5" :class="sortBy === 'kelas' && sortOrder === 'DESC' ? 'text-primary-600' : 'text-gray-300'" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10z"/></svg>
+                    </span>
+                  </button>
+                </th>
                 <th>Jurusan</th>
                 <th>JK</th>
                 <th>Tahun Masuk</th>
@@ -606,6 +622,18 @@ const items = ref([]); const loading = ref(true);
 const page = ref(1); const limit = ref(10); const total = ref(0);
 const totalPages = computed(() => Math.ceil(total.value / limit.value));
 const search = ref(''); const filterJurusan = ref(''); const filterKelas = ref(''); const filterStatus = ref('Aktif');
+const sortBy = ref('kelas'); const sortOrder = ref('ASC');
+
+const toggleSort = (field) => {
+  if (sortBy.value === field) {
+    sortOrder.value = sortOrder.value === 'ASC' ? 'DESC' : 'ASC';
+  } else {
+    sortBy.value = field;
+    sortOrder.value = 'ASC';
+  }
+  page.value = 1;
+  fetchData();
+};
 const showForm = ref(false); const editItem = ref(null);
 const showConfirm = ref(false); const deleteTarget = ref(null); const formLoading = ref(false);
 
@@ -688,6 +716,8 @@ const fetchData = async () => {
       jurusan_id: filterJurusan.value || undefined,
       kelas_id: filterKelas.value || undefined,
       status: filterStatus.value || undefined,
+      sortBy: sortBy.value,
+      sortOrder: sortOrder.value,
     });
     items.value = res.data.data || []; total.value = res.data.meta?.total || 0;
   } catch { notify.error('Gagal memuat data siswa'); } finally { loading.value = false; }

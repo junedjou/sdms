@@ -116,7 +116,7 @@ const findSiswaById = async (id, extraIncludes = []) => {
 
 
 const getSiswa = async (req, res) => {
-  const { page = 1, limit = 10, search = '', jurusan_id, kelas_id, status = 'Aktif' } = req.query;
+  const { page = 1, limit = 10, search = '', jurusan_id, kelas_id, status = 'Aktif', sortBy = 'kelas', sortOrder = 'ASC' } = req.query;
   const { limit: lim, offset } = getPagination(page, limit);
   const where = {};
   if (status) where.status = status;
@@ -130,15 +130,30 @@ const getSiswa = async (req, res) => {
     { association: 'user', attributes: ['id', 'username', 'is_active'], required: false },
   ];
 
+  const direction = sortOrder.toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+  const ALLOWED_SORT = ['nama', 'nisn', 'nis', 'tahun_masuk', 'status'];
+  const orderField = ALLOWED_SORT.includes(sortBy) ? sortBy : 'nama';
+
+  // Sort by kelas requires join-based ordering: tingkat dulu, lalu nama
+  let orderClause;
+  if (sortBy === 'kelas') {
+    orderClause = [
+      [Kelas, 'tingkat', direction],
+      [Kelas, 'nama', direction],
+    ];
+  } else {
+    orderClause = [[orderField, direction]];
+  }
+
   let count, rows;
   try {
     ({ count, rows } = await Siswa.findAndCountAll({
-      where, limit: lim, offset, attributes: SISWA_FULL_ATTRS, include, order: [['nama', 'ASC']],
+      where, limit: lim, offset, attributes: SISWA_FULL_ATTRS, include, order: orderClause,
     }));
   } catch (e) {
     if (e.original?.code === 'ER_BAD_FIELD_ERROR') {
       ({ count, rows } = await Siswa.findAndCountAll({
-        where, limit: lim, offset, attributes: SISWA_SAFE_ATTRS, include, order: [['nama', 'ASC']],
+        where, limit: lim, offset, attributes: SISWA_SAFE_ATTRS, include, order: orderClause,
       }));
     } else { throw e; }
   }
