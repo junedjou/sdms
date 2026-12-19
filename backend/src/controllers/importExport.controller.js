@@ -839,32 +839,39 @@ const importSiswaDapodik = async (req, res) => {
   const extractPayload = (r) => {
     const isTruthy = (v) => v && !['0','tidak','false','no','-',''].includes(String(v).toLowerCase().trim());
 
+    // ── Helper konversi penghasilan ──
+    const toRupiah = (v) => {
+      if (v === null || v === undefined || String(v).trim() === '') return null;
+      const n = Number(String(v).replace(/[^0-9]/g, ''));
+      return isNaN(n) || n === 0 ? null : n;
+    };
+
     // ── Bantuan sosial ──
     const bantuanParts = [];
-    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                                 bantuanParts.push('PKH');
-    if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'kip kuliah'))))   bantuanParts.push('KIP');
-    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                                  bantuanParts.push('PIP');
+    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                               bantuanParts.push('PKH');
+    if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'nomor kip'))))  bantuanParts.push('KIP');
+    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                               bantuanParts.push('PIP');
+    if (isTruthy(str(pick(r, 'Layak PIP (usulan dari sekolah)', 'layak pip')))) {
+      if (!bantuanParts.includes('PIP')) bantuanParts.push('PIP');
+    }
     const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
     if (bantuanLain && !['0','tidak','false','no','-'].includes(bantuanLain.toLowerCase())) {
       const up = bantuanLain.toUpperCase();
       if (!bantuanParts.includes(up)) bantuanParts.push(bantuanLain);
     }
 
-    // ── Jurusan: dari Rombel (misal "X TKJ 1" → cari "TKJ" di jurusanByKode) ──
+    // ── Jurusan dari nama Rombel (misal "X TKJ 1" → "TKJ") ──
     const kelasRaw = str(pick(r, 'Rombel Saat Ini', 'rombel saat ini', 'kelas', 'rombel',
                                'nama rombel', 'nama_rombel', 'rombongan belajar'));
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
-    // Coba lookup jurusan dari nama rombel (kata ke-2 biasanya kode jurusan, misal "X TKJ 1")
     let jurusan_id = null;
     if (kelasRaw) {
       const parts = kelasRaw.trim().split(/\s+/);
-      // Coba setiap kata (biasanya kata ke-2 adalah kode jurusan)
       for (const part of parts) {
         const j = jurusanByKode[part.toUpperCase()];
         if (j) { jurusan_id = j; break; }
       }
-      // Fallback: cari substring nama jurusan dalam nama rombel
       if (!jurusan_id) {
         for (const [namaJ, idJ] of Object.entries(jurusanByNama)) {
           if (kelasRaw.toLowerCase().includes(namaJ)) { jurusan_id = idJ; break; }
@@ -872,21 +879,16 @@ const importSiswaDapodik = async (req, res) => {
       }
     }
 
-    // ── Tahun masuk: dari nama rombel (kata pertama = tingkat X/XI/XII → hitung mundur dari TP aktif)
-    // atau dari kolom eksplisit jika ada
+    // ── Tahun masuk dari Rombel ──
     let tahun_masuk = str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan'));
     if (!tahun_masuk && kelasRaw) {
-      // Coba ambil tahun dari nama rombel jika ada (misal "X TKJ 1 2024")
       const tahunMatch = kelasRaw.match(/\b(20\d{2})\b/);
       if (tahunMatch) {
         tahun_masuk = tahunMatch[1];
       } else {
-        // Hitung dari tingkat: X=masuk tahun ini, XI=1 tahun lalu, XII=2 tahun lalu
         const tingkat = kelasRaw.trim().split(/\s+/)[0].toUpperCase();
         const offset  = tingkat === 'X' ? 0 : tingkat === 'XI' ? 1 : tingkat === 'XII' ? 2 : null;
-        if (offset !== null) {
-          tahun_masuk = String(new Date().getFullYear() - offset);
-        }
+        if (offset !== null) tahun_masuk = String(new Date().getFullYear() - offset);
       }
     }
 
@@ -898,12 +900,12 @@ const importSiswaDapodik = async (req, res) => {
         const kl = normKey(k);
         return kl === 'nama' || (kl.includes('nama') && !kl.includes('ayah') &&
                !kl.includes('ibu') && !kl.includes('sekolah') && !kl.includes('rombel') &&
-               !kl.includes('wali') && !kl.includes('kip') && !kl.includes('kkS'));
+               !kl.includes('wali') && !kl.includes('kip'));
       });
       if (fk) nama = str(r[fk]);
     }
 
-    // ── Alamat: gabung Alamat + RT/RW + Dusun + Kelurahan + Kecamatan ──
+    // ── Alamat gabungan ──
     const alamatJalan = str(pick(r, 'Alamat', 'alamat', 'alamat tempat tinggal', 'alamat lengkap', 'alamat jalan'));
     const rt          = str(pick(r, 'RT', 'rt'));
     const rw          = str(pick(r, 'RW', 'rw'));
@@ -912,27 +914,39 @@ const importSiswaDapodik = async (req, res) => {
     const kecamatan   = str(pick(r, 'Kecamatan', 'kecamatan'));
     const kodePos     = str(pick(r, 'Kode Pos', 'kode pos', 'kodepos'));
     const alamatParts = [alamatJalan];
-    if (rt && rw) alamatParts.push(`RT ${rt}/RW ${rw}`);
-    else if (rt)  alamatParts.push(`RT ${rt}`);
-    if (dusun)    alamatParts.push(`Dusun ${dusun}`);
+    if (rt && rw) alamatParts.push('RT ' + rt + '/RW ' + rw);
+    else if (rt)  alamatParts.push('RT ' + rt);
+    if (dusun)    alamatParts.push('Dusun ' + dusun);
     if (kelurahan) alamatParts.push(kelurahan);
-    if (kecamatan) alamatParts.push(`Kec. ${kecamatan}`);
+    if (kecamatan) alamatParts.push('Kec. ' + kecamatan);
     if (kodePos)   alamatParts.push(kodePos);
     const alamat = alamatParts.filter(Boolean).join(', ') || null;
 
-    // ── Data Ayah: header Dapodik pakai sub-header "Data Ayah__Nama" ──
-    const nama_ayah = str(
-      r['Data Ayah__Nama'] ??
-      pick(r, 'nama ayah', 'nama_ayah', 'ayah', 'nama ayah kandung')
-    );
+    // ── Data Ayah (sub-header Dapodik: "Data Ayah__Nama", dll) ──
+    const nama_ayah        = str(r['Data Ayah__Nama']              || pick(r, 'nama ayah', 'nama_ayah', 'ayah'));
+    const pekerjaan_ayah   = str(r['Data Ayah__Pekerjaan']         || pick(r, 'pekerjaan ayah', 'pekerjaan_ayah'));
+    const penghasilan_ayah = toRupiah(r['Data Ayah__Penghasilan']  || pick(r, 'penghasilan ayah', 'penghasilan_ayah'));
+
     // ── Data Ibu ──
-    const nama_ibu = str(
-      r['Data Ibu__Nama'] ??
-      pick(r, 'nama ibu', 'nama_ibu', 'ibu', 'nama ibu kandung')
-    );
-    // ── HP Ortu: Dapodik biasanya tidak ada, coba beberapa kemungkinan ──
+    const nama_ibu         = str(r['Data Ibu__Nama']               || pick(r, 'nama ibu', 'nama_ibu', 'ibu'));
+    const pekerjaan_ibu    = str(r['Data Ibu__Pekerjaan']          || pick(r, 'pekerjaan ibu', 'pekerjaan_ibu'));
+    const penghasilan_ibu  = toRupiah(r['Data Ibu__Penghasilan']   || pick(r, 'penghasilan ibu', 'penghasilan_ibu'));
+
+    // ── Data Wali ──
+    const nama_wali        = str(r['Data Wali__Nama']              || pick(r, 'nama wali', 'nama_wali'));
+    const pekerjaan_wali   = str(r['Data Wali__Pekerjaan']         || pick(r, 'pekerjaan wali', 'pekerjaan_wali'));
+    const penghasilan_wali = toRupiah(r['Data Wali__Penghasilan']  || pick(r, 'penghasilan wali', 'penghasilan_wali'));
+    const no_hp_wali       = str(pick(r, 'no telp wali', 'no hp wali', 'hp wali'));
+
+    // ── HP Ortu ──
     const hp_ortu = str(pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua',
-                               'hp orang tua', 'no. hp orang tua', 'no hp ortu', 'no telp wali'));
+                               'hp orang tua', 'no. hp orang tua', 'no hp ortu'));
+
+    // ── Koordinat rumah siswa ──
+    const lintangRaw = str(pick(r, 'Lintang', 'lintang', 'latitude', 'lat'));
+    const bujurRaw   = str(pick(r, 'Bujur', 'bujur', 'longitude', 'long', 'lng'));
+    const lintang    = lintangRaw ? parseFloat(lintangRaw) || null : null;
+    const bujur      = bujurRaw   ? parseFloat(bujurRaw)   || null : null;
 
     return {
       nama,
@@ -951,8 +965,8 @@ const importSiswaDapodik = async (req, res) => {
       tahun_masuk,
       jurusan_id,
       kelas_id,
-      lintang: lintang ? parseFloat(lintang) : null,
-      bujur:   bujur   ? parseFloat(bujur)   : null,
+      lintang,
+      bujur,
       status: 'Aktif',
       orang_tua: {
         nama_ayah, pekerjaan_ayah, penghasilan_ayah,
