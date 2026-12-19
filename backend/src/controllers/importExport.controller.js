@@ -2,7 +2,7 @@
 const { Op } = require('sequelize');
 const {
   Guru, Siswa, Pegawai, Kelas, Jurusan, MataPelajaran,
-  TahunPelajaran, User, Role,
+  TahunPelajaran, User, Role, OrangTua,
 } = require('../models');
 const { hashPassword } = require('../utils/helpers');
 const { writeAuditLog } = require('../middleware/auditLog');
