@@ -839,11 +839,13 @@ const importSiswaDapodik = async (req, res) => {
   const extractPayload = (r) => {
     const isTruthy = (v) => v && !['0','tidak','false','no','-',''].includes(String(v).toLowerCase().trim());
 
-    // ── Helper konversi penghasilan ──
+    // ── Helper bersihkan nilai penghasilan (simpan sebagai string, maks 50 char) ──
+    // Dapodik menyimpan penghasilan sebagai range teks atau kode angka.
+    // Kolom DB sekarang VARCHAR(50) agar tidak overflow.
     const toRupiah = (v) => {
       if (v === null || v === undefined || String(v).trim() === '') return null;
-      const n = Number(String(v).replace(/[^0-9]/g, ''));
-      return isNaN(n) || n === 0 ? null : n;
+      // Simpan sebagai string (VARCHAR 50) — Dapodik kirim range atau kode
+      return String(v).trim().substring(0, 50) || null;
     };
 
     // ── Bantuan sosial ──

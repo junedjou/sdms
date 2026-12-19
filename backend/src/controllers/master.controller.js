@@ -230,16 +230,16 @@ const sanitizeOrangTua = (ot) => {
   const OT_ALLOWED = [
     'nama_ayah','no_hp_ayah','pekerjaan_ayah','penghasilan_ayah',
     'nama_ibu','no_hp_ibu','pekerjaan_ibu','penghasilan_ibu',
-    'nama_wali','no_hp_wali','alamat',
+    'nama_wali','no_hp_wali','pekerjaan_wali','penghasilan_wali','alamat',
   ];
   const clean = {};
   for (const key of OT_ALLOWED) {
     if (ot[key] === undefined) continue;
     let val = ot[key];
     if (val === '') val = null;
+    // penghasilan disimpan VARCHAR(50) — simpan string apa adanya
     if (['penghasilan_ayah','penghasilan_ibu','penghasilan_wali'].includes(key) && val !== null) {
-      val = Number(val);
-      if (isNaN(val) || val < 0) val = null;
+      val = String(val).trim().substring(0, 50) || null;
     }
     clean[key] = val;
   }

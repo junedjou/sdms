@@ -45,20 +45,23 @@ const OrangTua = masterDB.define('OrangTua', {
     allowNull: true,
   },
   penghasilan_ayah: {
-    type: DataTypes.DECIMAL(15, 2),
+    type: DataTypes.STRING(50),
     allowNull: true,
+    comment: 'Penghasilan ayah, bisa berupa angka atau range (misal: 500000-1000000)',
   },
   penghasilan_ibu: {
-    type: DataTypes.DECIMAL(15, 2),
+    type: DataTypes.STRING(50),
     allowNull: true,
+    comment: 'Penghasilan ibu, bisa berupa angka atau range',
   },
   pekerjaan_wali: {
     type: DataTypes.STRING(100),
     allowNull: true,
   },
   penghasilan_wali: {
-    type: DataTypes.DECIMAL(15, 2),
+    type: DataTypes.STRING(50),
     allowNull: true,
+    comment: 'Penghasilan wali, bisa berupa angka atau range',
   },
 }, {
   tableName: 'orang_tua',
