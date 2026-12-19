@@ -1,4 +1,4 @@
-const XLSX = require('xlsx');
+﻿const XLSX = require('xlsx');
 const { Op } = require('sequelize');
 const {
   Guru, Siswa, Pegawai, Kelas, Jurusan, MataPelajaran,
@@ -30,38 +30,68 @@ const parseExcelDapodik = (buffer) => {
   const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
   const ws = wb.Sheets[wb.SheetNames[0]];
 
-  // Baca semua sebagai array-of-arrays untuk bisa cek tiap baris
+  // Baca semua sebagai array-of-arrays
   const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
 
-  // Cari baris yang mengandung kata "Nama" atau "NISN" â€” itu baris header
+  // ── Cari baris header utama (berisi NISN / NIPD / Nama) ──
   let headerRowIdx = 0;
   for (let i = 0; i < Math.min(aoa.length, 10); i++) {
     const row = aoa[i].map(c => String(c).trim().toLowerCase());
-    if (row.includes('nama') || row.includes('nisn') || row.includes('nipd')) {
+    if (row.includes('nisn') || row.includes('nipd') || row.includes('nama')) {
       headerRowIdx = i;
       break;
     }
   }
 
-  // Buat header dari baris yang ditemukan
-  const headers = aoa[headerRowIdx].map(c => String(c).trim());
+  const headerRow    = aoa[headerRowIdx].map(c => String(c).trim());
+  const subHeaderRow = aoa[headerRowIdx + 1]
+    ? aoa[headerRowIdx + 1].map(c => String(c).trim())
+    : [];
 
-  // Baris data dimulai setelah header, skip sub-header jika ada
-  // Sub-header biasanya tidak mengandung NISN/tanggal (isinya label seperti "Nama", "Tahun Lahir")
+  // ── Deteksi apakah baris berikutnya adalah sub-header ──
+  // Sub-header muncul di bawah grup "Data Ayah/Ibu/Wali"
+  const SUB_HEADER_KEYWORDS = ['nama', 'tahun lahir', 'jenjang pendidikan', 'pekerjaan', 'penghasilan', 'nik'];
+  const isSubHeader = subHeaderRow.some(c =>
+    SUB_HEADER_KEYWORDS.includes(c.toLowerCase())
+  );
+
+  // ── Buat key final per kolom ──
+  // Kolom di bawah grup "Data Ayah/Ibu/Wali" digabung: "Data Ayah__Nama", dll
+  const GROUP_LABELS = ['data ayah', 'data ibu', 'data wali'];
+  let currentGroup = null;
+  const finalHeaders = headerRow.map((h, idx) => {
+    const hLow = h.toLowerCase();
+    if (GROUP_LABELS.includes(hLow)) {
+      currentGroup = h;
+      return isSubHeader && subHeaderRow[idx]
+        ? `${h}__${subHeaderRow[idx]}`
+        : h;
+    }
+    if (h === '' && currentGroup && isSubHeader && subHeaderRow[idx]) {
+      return `${currentGroup}__${subHeaderRow[idx]}`;
+    }
+    if (h !== '') currentGroup = null;
+    return h;
+  });
+
+  // ── Ambil baris data (lewati sub-header jika ada) ──
+  const dataStartIdx = headerRowIdx + (isSubHeader ? 2 : 1);
+  const nisnCol = finalHeaders.indexOf('NISN');
+  const nipdCol = finalHeaders.indexOf('NIPD');
+  const namaCol = finalHeaders.indexOf('Nama');
+
   const dataRows = [];
-  for (let i = headerRowIdx + 1; i < aoa.length; i++) {
-    const row = aoa[i];
-    // Skip baris kosong atau sub-header (semua value adalah string pendek tanpa angka panjang)
-    const nisn = String(row[headers.indexOf('NISN')] ?? '').trim();
-    const nipd = String(row[headers.indexOf('NIPD')] ?? '').trim();
-    const nama = String(row[headers.indexOf('Nama')] ?? '').trim();
-    // Skip jika baris tidak punya nama dan tidak punya NISN/NIPD (kemungkinan sub-header)
+  for (let i = dataStartIdx; i < aoa.length; i++) {
+    const row  = aoa[i];
+    const nisn = String(row[nisnCol] ?? '').trim();
+    const nipd = String(row[nipdCol] ?? '').trim();
+    const nama = String(row[namaCol] ?? '').trim();
+
     if (!nama && !nisn && !nipd) continue;
-    // Skip jika "nama" isinya label sub-header seperti "Nama" itu sendiri
-    if (nama.toLowerCase() === 'nama' || nama.toLowerCase() === 'tahun lahir') continue;
+    if (['nama', 'tahun lahir', 'no'].includes(nama.toLowerCase())) continue;
 
     const obj = {};
-    headers.forEach((h, idx) => { obj[h] = row[idx] ?? ''; });
+    finalHeaders.forEach((h, idx) => { if (h) obj[h] = row[idx] ?? ''; });
     dataRows.push(obj);
   }
 
@@ -808,34 +838,102 @@ const importSiswaDapodik = async (req, res) => {
   // â”€â”€ Helper ekstrak payload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const extractPayload = (r) => {
     const isTruthy = (v) => v && !['0','tidak','false','no','-',''].includes(String(v).toLowerCase().trim());
+
+    // ── Bantuan sosial ──
     const bantuanParts = [];
-    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                               bantuanParts.push('PKH');
-    if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'kip kuliah')))) bantuanParts.push('KIP');
-    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                               bantuanParts.push('PIP');
+    if (isTruthy(str(pick(r, 'pkh', 'penerima pkh'))))                                 bantuanParts.push('PKH');
+    if (isTruthy(str(pick(r, 'Penerima KIP', 'kip', 'penerima kip', 'kip kuliah'))))   bantuanParts.push('KIP');
+    if (isTruthy(str(pick(r, 'pip', 'penerima pip'))))                                  bantuanParts.push('PIP');
     const bantuanLain = str(pick(r, 'penerima bantuan', 'bantuan', 'jenis bantuan'));
     if (bantuanLain && !['0','tidak','false','no','-'].includes(bantuanLain.toLowerCase())) {
       const up = bantuanLain.toUpperCase();
       if (!bantuanParts.includes(up)) bantuanParts.push(bantuanLain);
     }
-    const jurusanRaw = pick(r, 'kompetensi keahlian', 'program keahlian', 'bidang keahlian',
-                               'jurusan', 'jurusan_kode', 'kode jurusan', 'nama jurusan');
-    const jurusan_id = jurusanRaw
-      ? (jurusanByKode[jurusanRaw.toUpperCase()] ?? jurusanByNama[jurusanRaw.toLowerCase()] ?? null)
-      : null;
-    const kelasRaw = pick(r, 'Rombel Saat Ini', 'rombel saat ini', 'kelas', 'rombel',
-                             'nama rombel', 'nama_rombel', 'rombongan belajar');
+
+    // ── Jurusan: dari Rombel (misal "X TKJ 1" → cari "TKJ" di jurusanByKode) ──
+    const kelasRaw = str(pick(r, 'Rombel Saat Ini', 'rombel saat ini', 'kelas', 'rombel',
+                               'nama rombel', 'nama_rombel', 'rombongan belajar'));
     const kelas_id = kelasRaw ? (kelasMap[kelasRaw.toUpperCase()] ?? null) : null;
 
+    // Coba lookup jurusan dari nama rombel (kata ke-2 biasanya kode jurusan, misal "X TKJ 1")
+    let jurusan_id = null;
+    if (kelasRaw) {
+      const parts = kelasRaw.trim().split(/\s+/);
+      // Coba setiap kata (biasanya kata ke-2 adalah kode jurusan)
+      for (const part of parts) {
+        const j = jurusanByKode[part.toUpperCase()];
+        if (j) { jurusan_id = j; break; }
+      }
+      // Fallback: cari substring nama jurusan dalam nama rombel
+      if (!jurusan_id) {
+        for (const [namaJ, idJ] of Object.entries(jurusanByNama)) {
+          if (kelasRaw.toLowerCase().includes(namaJ)) { jurusan_id = idJ; break; }
+        }
+      }
+    }
+
+    // ── Tahun masuk: dari nama rombel (kata pertama = tingkat X/XI/XII → hitung mundur dari TP aktif)
+    // atau dari kolom eksplisit jika ada
+    let tahun_masuk = str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan'));
+    if (!tahun_masuk && kelasRaw) {
+      // Coba ambil tahun dari nama rombel jika ada (misal "X TKJ 1 2024")
+      const tahunMatch = kelasRaw.match(/\b(20\d{2})\b/);
+      if (tahunMatch) {
+        tahun_masuk = tahunMatch[1];
+      } else {
+        // Hitung dari tingkat: X=masuk tahun ini, XI=1 tahun lalu, XII=2 tahun lalu
+        const tingkat = kelasRaw.trim().split(/\s+/)[0].toUpperCase();
+        const offset  = tingkat === 'X' ? 0 : tingkat === 'XI' ? 1 : tingkat === 'XII' ? 2 : null;
+        if (offset !== null) {
+          tahun_masuk = String(new Date().getFullYear() - offset);
+        }
+      }
+    }
+
+    // ── Nama siswa ──
     let nama = str(pick(r, 'Nama', 'nama', 'nama_lengkap', 'nama siswa', 'nama peserta didik',
                            'nama lengkap', 'peserta didik', 'name'));
     if (!nama) {
       const fk = Object.keys(r).find(k => {
         const kl = normKey(k);
         return kl === 'nama' || (kl.includes('nama') && !kl.includes('ayah') &&
-               !kl.includes('ibu') && !kl.includes('sekolah') && !kl.includes('rombel'));
+               !kl.includes('ibu') && !kl.includes('sekolah') && !kl.includes('rombel') &&
+               !kl.includes('wali') && !kl.includes('kip') && !kl.includes('kkS'));
       });
       if (fk) nama = str(r[fk]);
     }
+
+    // ── Alamat: gabung Alamat + RT/RW + Dusun + Kelurahan + Kecamatan ──
+    const alamatJalan = str(pick(r, 'Alamat', 'alamat', 'alamat tempat tinggal', 'alamat lengkap', 'alamat jalan'));
+    const rt          = str(pick(r, 'RT', 'rt'));
+    const rw          = str(pick(r, 'RW', 'rw'));
+    const dusun       = str(pick(r, 'Dusun', 'dusun', 'desa'));
+    const kelurahan   = str(pick(r, 'Kelurahan', 'kelurahan', 'desa/kelurahan'));
+    const kecamatan   = str(pick(r, 'Kecamatan', 'kecamatan'));
+    const kodePos     = str(pick(r, 'Kode Pos', 'kode pos', 'kodepos'));
+    const alamatParts = [alamatJalan];
+    if (rt && rw) alamatParts.push(`RT ${rt}/RW ${rw}`);
+    else if (rt)  alamatParts.push(`RT ${rt}`);
+    if (dusun)    alamatParts.push(`Dusun ${dusun}`);
+    if (kelurahan) alamatParts.push(kelurahan);
+    if (kecamatan) alamatParts.push(`Kec. ${kecamatan}`);
+    if (kodePos)   alamatParts.push(kodePos);
+    const alamat = alamatParts.filter(Boolean).join(', ') || null;
+
+    // ── Data Ayah: header Dapodik pakai sub-header "Data Ayah__Nama" ──
+    const nama_ayah = str(
+      r['Data Ayah__Nama'] ??
+      pick(r, 'nama ayah', 'nama_ayah', 'ayah', 'nama ayah kandung')
+    );
+    // ── Data Ibu ──
+    const nama_ibu = str(
+      r['Data Ibu__Nama'] ??
+      pick(r, 'nama ibu', 'nama_ibu', 'ibu', 'nama ibu kandung')
+    );
+    // ── HP Ortu: Dapodik biasanya tidak ada, coba beberapa kemungkinan ──
+    const hp_ortu = str(pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua',
+                               'hp orang tua', 'no. hp orang tua', 'no hp ortu', 'no telp wali'));
+
     return {
       nama,
       nisn:                 str(pick(r, 'NISN', 'nisn')),
@@ -844,19 +942,18 @@ const importSiswaDapodik = async (req, res) => {
       tempat_lahir:         str(pick(r, 'Tempat Lahir', 'tempat lahir', 'tempat_lahir')),
       tanggal_lahir:        dateStr(pick(r, 'Tanggal Lahir', 'tanggal lahir', 'tgl lahir', 'tgl_lahir')),
       agama:                normAgama(pick(r, 'Agama', 'agama')),
-      alamat:               str(pick(r, 'Alamat', 'alamat', 'alamat tempat tinggal', 'alamat lengkap')),
+      alamat,
       no_hp:                str(pick(r, 'HP', 'hp', 'Telepon', 'telepon', 'no hp', 'no. hp', 'handphone')),
-      nama_ayah:            str(pick(r, 'nama ayah', 'nama_ayah', 'ayah')),
-      nama_ibu:             str(pick(r, 'nama ibu', 'nama_ibu', 'ibu')),
-      hp_ortu:              str(pick(r, 'no telp ayah', 'no hp ayah', 'telepon orang tua', 'hp orang tua',
-                                       'no. hp orang tua', 'no hp ortu', 'no telp wali')),
+      nama_ayah,
+      nama_ibu,
+      hp_ortu,
       pernah_dapat_bantuan: bantuanParts.length ? bantuanParts.join(', ') : null,
-      tahun_masuk:          str(pick(r, 'tahun masuk', 'tahun_masuk', 'angkatan', 'tahun angkatan')),
-      jurusan_id, kelas_id, status: 'Aktif',
+      tahun_masuk,
+      jurusan_id,
+      kelas_id,
+      status: 'Aktif',
     };
   };
-
-  // â”€â”€ Ekstrak semua payload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const payloads = [];
   const errors   = [];
   for (let i = 0; i < rows.length; i++) {
