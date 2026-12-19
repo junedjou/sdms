@@ -149,11 +149,13 @@ const getSiswa = async (req, res) => {
   try {
     ({ count, rows } = await Siswa.findAndCountAll({
       where, limit: lim, offset, attributes: SISWA_FULL_ATTRS, include, order: orderClause,
+      subQuery: false,
     }));
   } catch (e) {
     if (e.original?.code === 'ER_BAD_FIELD_ERROR') {
       ({ count, rows } = await Siswa.findAndCountAll({
         where, limit: lim, offset, attributes: SISWA_SAFE_ATTRS, include, order: orderClause,
+        subQuery: false,
       }));
     } else { throw e; }
   }
