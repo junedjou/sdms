@@ -93,7 +93,7 @@ const SISWA_SAFE_ATTRS = ['id', 'nisn', 'nis', 'nama', 'jenis_kelamin',
   'created_at', 'updated_at'];
 
 const SISWA_FULL_ATTRS = [...SISWA_SAFE_ATTRS,
-  'hp_ortu', 'nama_ayah', 'nama_ibu', 'pernah_dapat_bantuan'];
+  'hp_ortu', 'nama_ayah', 'nama_ibu', 'pernah_dapat_bantuan', 'lintang', 'bujur'];
 
 /**
  * findByPk dengan fallback kolom — aman dipakai sebelum & sesudah migration
@@ -170,7 +170,7 @@ const getSiswaById = async (req, res) => {
     { association: 'orangTua',  attributes: [
       'id','nama_ayah','no_hp_ayah','pekerjaan_ayah','penghasilan_ayah',
       'nama_ibu','no_hp_ibu','pekerjaan_ibu','penghasilan_ibu',
-      'nama_wali','no_hp_wali','alamat',
+      'nama_wali','no_hp_wali','pekerjaan_wali','penghasilan_wali','alamat',
     ]},
     {
       association: 'riwayatKelas',

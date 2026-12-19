@@ -196,11 +196,8 @@
               </div>
               <div>
                 <label class="form-label">Penghasilan Ayah <span class="text-slate-400 text-xs font-normal">(per bulan)</span></label>
-                <div class="relative">
-                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
-                  <input v-model.number="form.orang_tua.penghasilan_ayah" type="number" min="0"
-                    class="form-input pl-9" placeholder="0" />
-                </div>
+                <input v-model="form.orang_tua.penghasilan_ayah" type="text"
+                  class="form-input" placeholder="Misal: Rp1.000.000 atau 500000-1000000" />
               </div>
             </div>
           </div>
@@ -227,11 +224,8 @@
               </div>
               <div>
                 <label class="form-label">Penghasilan Ibu <span class="text-slate-400 text-xs font-normal">(per bulan)</span></label>
-                <div class="relative">
-                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
-                  <input v-model.number="form.orang_tua.penghasilan_ibu" type="number" min="0"
-                    class="form-input pl-9" placeholder="0" />
-                </div>
+                <input v-model="form.orang_tua.penghasilan_ibu" type="text"
+                  class="form-input" placeholder="Misal: Rp1.000.000 atau Tidak Berpenghasilan" />
               </div>
             </div>
           </div>
@@ -264,11 +258,8 @@
               </div>
               <div>
                 <label class="form-label">Penghasilan Wali <span class="text-slate-400 text-xs font-normal">(per bulan)</span></label>
-                <div class="relative">
-                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
-                  <input v-model.number="form.orang_tua.penghasilan_wali" type="number" min="0"
-                    class="form-input pl-9" placeholder="0" />
-                </div>
+                <input v-model="form.orang_tua.penghasilan_wali" type="text"
+                  class="form-input" placeholder="Misal: Rp1.000.000 atau Tidak Berpenghasilan" />
               </div>
               <div class="sm:col-span-2">
                 <label class="form-label">Alamat Wali</label>
@@ -442,9 +433,9 @@ const agamaList = ['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu'];
 const showWali = ref(false);
 
 const emptyOrangTua = () => ({
-  nama_ayah: '', no_hp_ayah: '', pekerjaan_ayah: '', penghasilan_ayah: null,
-  nama_ibu:  '', no_hp_ibu:  '', pekerjaan_ibu:  '', penghasilan_ibu:  null,
-  nama_wali: '', no_hp_wali: '', pekerjaan_wali: '', penghasilan_wali: null, alamat: '',
+  nama_ayah: '', no_hp_ayah: '', pekerjaan_ayah: '', penghasilan_ayah: '',
+  nama_ibu:  '', no_hp_ibu:  '', pekerjaan_ibu:  '', penghasilan_ibu:  '',
+  nama_wali: '', no_hp_wali: '', pekerjaan_wali: '', penghasilan_wali: '', alamat: '',
 });
 
 const emptyForm = () => ({
@@ -498,15 +489,15 @@ watch(() => props.editData, (data) => {
         nama_ayah:      ot.nama_ayah      || data.nama_ayah || '',
         no_hp_ayah:     ot.no_hp_ayah     || data.hp_ortu   || '',
         pekerjaan_ayah: ot.pekerjaan_ayah || '',
-        penghasilan_ayah: ot.penghasilan_ayah != null ? Number(ot.penghasilan_ayah) : null,
+        penghasilan_ayah: ot.penghasilan_ayah != null ? String(ot.penghasilan_ayah) : '',
         nama_ibu:       ot.nama_ibu       || data.nama_ibu  || '',
         no_hp_ibu:      ot.no_hp_ibu      || '',
         pekerjaan_ibu:  ot.pekerjaan_ibu  || '',
-        penghasilan_ibu: ot.penghasilan_ibu != null ? Number(ot.penghasilan_ibu) : null,
+        penghasilan_ibu: ot.penghasilan_ibu != null ? String(ot.penghasilan_ibu) : '',
         nama_wali:      ot.nama_wali      || '',
         no_hp_wali:     ot.no_hp_wali     || '',
         pekerjaan_wali: ot.pekerjaan_wali || '',
-        penghasilan_wali: ot.penghasilan_wali != null ? Number(ot.penghasilan_wali) : null,
+        penghasilan_wali: ot.penghasilan_wali != null ? String(ot.penghasilan_wali) : '',
         alamat:         ot.alamat         || '',
       },
       kelas_nama:   data.kelas?.nama_kelas || data.kelas?.nama || '',
