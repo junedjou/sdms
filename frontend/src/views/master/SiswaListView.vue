@@ -622,7 +622,7 @@ const items = ref([]); const loading = ref(true);
 const page = ref(1); const limit = ref(10); const total = ref(0);
 const totalPages = computed(() => Math.ceil(total.value / limit.value));
 const search = ref(''); const filterJurusan = ref(''); const filterKelas = ref(''); const filterStatus = ref('Aktif');
-const sortBy = ref('nama'); const sortOrder = ref('ASC');
+const sortBy = ref('kelas'); const sortOrder = ref('ASC');
 
 const toggleSort = (field) => {
   if (sortBy.value === field) {

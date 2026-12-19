@@ -5,6 +5,7 @@ const {
   User, Role,
 } = require('../models');
 const { getPagination, hashPassword } = require('../utils/helpers');
+const { literal } = require('sequelize');
 const { writeAuditLog } = require('../middleware/auditLog');
 const { success, created, paginated, notFound, conflict, badRequest } = require('../utils/response');
 const { syncEvent } = require('../services/syncService');
@@ -138,8 +139,8 @@ const getSiswa = async (req, res) => {
   let orderClause;
   if (sortBy === 'kelas') {
     orderClause = [
-      [Kelas, 'tingkat', direction],
-      [Kelas, 'nama', direction],
+      [literal('`kelas`.`tingkat`'), direction],
+      [literal('`kelas`.`nama`'), direction],
     ];
   } else {
     orderClause = [[orderField, direction]];
