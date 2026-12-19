@@ -68,6 +68,16 @@ const Siswa = masterDB.define('Siswa', {
     defaultValue: null,
     comment: 'Jenis bantuan yang pernah diterima (KIP, PIP, PKH, BSM, dll), NULL jika tidak ada',
   },
+  lintang: {
+    type: DataTypes.DECIMAL(10, 7),
+    allowNull: true,
+    comment: 'Koordinat lintang (latitude) rumah siswa',
+  },
+  bujur: {
+    type: DataTypes.DECIMAL(10, 7),
+    allowNull: true,
+    comment: 'Koordinat bujur (longitude) rumah siswa',
+  },
   email: {
     type: DataTypes.STRING(150),
     allowNull: true,

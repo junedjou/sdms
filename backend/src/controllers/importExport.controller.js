@@ -947,11 +947,18 @@ const importSiswaDapodik = async (req, res) => {
       nama_ayah,
       nama_ibu,
       hp_ortu,
-      pernah_dapat_bantuan: bantuanParts.length ? bantuanParts.join(', ') : null,
+      pernah_dapat_bantuan: bantuanParts.length ? [...new Set(bantuanParts)].join(', ') : null,
       tahun_masuk,
       jurusan_id,
       kelas_id,
+      lintang: lintang ? parseFloat(lintang) : null,
+      bujur:   bujur   ? parseFloat(bujur)   : null,
       status: 'Aktif',
+      orang_tua: {
+        nama_ayah, pekerjaan_ayah, penghasilan_ayah,
+        nama_ibu,  pekerjaan_ibu,  penghasilan_ibu,
+        nama_wali, pekerjaan_wali, penghasilan_wali, no_hp_wali,
+      },
     };
   };
   const payloads = [];
@@ -1004,30 +1011,57 @@ const importSiswaDapodik = async (req, res) => {
     }
   }
 
-  // ── Bulk insert baris baru (1 query) ──────────────────────
+  // ── Helper: pisahkan data siswa dari data orang_tua ──────────────────────
+  const splitPayload = (data) => {
+    const { orang_tua, ...siswaData } = data;
+    return { siswaData, orangTuaData: orang_tua || null };
+  };
+
+  // ── Helper: upsert tabel orang_tua dan kaitkan ke siswa ───────────────────
+  const upsertOrangTua = async (siswaId, siswaOrangTuaId, otData) => {
+    if (!otData) return;
+    const hasData = Object.values(otData).some(v => v !== null && v !== undefined && v !== '');
+    if (!hasData) return;
+    const OT_FIELDS = ['nama_ayah','pekerjaan_ayah','penghasilan_ayah',
+                       'nama_ibu','pekerjaan_ibu','penghasilan_ibu',
+                       'nama_wali','pekerjaan_wali','penghasilan_wali','no_hp_wali'];
+    const clean = {};
+    for (const f of OT_FIELDS) { if (otData[f] !== undefined) clean[f] = otData[f]; }
+    if (siswaOrangTuaId) {
+      await OrangTua.update(clean, { where: { id: siswaOrangTuaId } });
+    } else {
+      const ot = await OrangTua.create(clean);
+      await Siswa.update({ orang_tua_id: ot.id }, { where: { id: siswaId } });
+    }
+  };
+
+  // ── Bulk insert baris baru ─────────────────────────────────────────────────
   if (toInsert.length > 0) {
-    try {
-      await Siswa.bulkCreate(toInsert, { ignoreDuplicates: true });
-    } catch (e) {
-      // Fallback: insert satu per satu jika bulkCreate gagal
-      for (const data of toInsert) {
-        try { await Siswa.create(data); }
-        catch (err) { errors.push({ row: '-', field: '-', message: err.message }); }
+    for (const data of toInsert) {
+      const { siswaData, orangTuaData } = splitPayload(data);
+      try {
+        const s = await Siswa.create(siswaData);
+        await upsertOrangTua(s.id, null, orangTuaData);
+      } catch (err) {
+        errors.push({ row: '-', field: '-', message: err.message });
       }
     }
   }
 
-  // ── Bulk update baris yang sudah ada ─────────────────────
-  // Update per-id dalam batch 100
+  // ── Update baris yang sudah ada ───────────────────────────────────────────
   const UPDATE_BATCH = 100;
   for (let i = 0; i < toUpdate.length; i += UPDATE_BATCH) {
     const batch = toUpdate.slice(i, i + UPDATE_BATCH);
-    await Promise.all(batch.map(({ id, data }) =>
-      Siswa.update({ ...data, status: 'Aktif' }, { where: { id } }).catch(() => {})
-    ));
+    await Promise.all(batch.map(async ({ id, data }) => {
+      const { siswaData, orangTuaData } = splitPayload(data);
+      const siswa = await Siswa.findByPk(id, { attributes: ['id','orang_tua_id'] }).catch(() => null);
+      if (!siswa) return;
+      await Siswa.update({ ...siswaData, status: 'Aktif' }, { where: { id } }).catch(() => {});
+      await upsertOrangTua(id, siswa.orang_tua_id, orangTuaData);
+    }));
   }
 
-  // â”€â”€ Nonaktifkan siswa yang tidak ada di file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Nonaktifkan siswa yang tidak ada di file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let nonaktifCount = 0;
   if (nisnDalamFile.size > 0) {
     const { Op } = require('sequelize');

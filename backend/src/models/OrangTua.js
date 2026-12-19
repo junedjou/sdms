@@ -52,6 +52,14 @@ const OrangTua = masterDB.define('OrangTua', {
     type: DataTypes.DECIMAL(15, 2),
     allowNull: true,
   },
+  pekerjaan_wali: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  penghasilan_wali: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: true,
+  },
 }, {
   tableName: 'orang_tua',
   timestamps: true,

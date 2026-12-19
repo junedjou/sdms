@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+﻿const { Op } = require('sequelize');
 const {
   Guru, Siswa, Pegawai, OrangTua, Kelas, Jurusan,
   MataPelajaran, TahunPelajaran, Semester, SiswaKelas, KalenderAkademik,
@@ -237,7 +237,7 @@ const sanitizeOrangTua = (ot) => {
     if (ot[key] === undefined) continue;
     let val = ot[key];
     if (val === '') val = null;
-    if ((key === 'penghasilan_ayah' || key === 'penghasilan_ibu') && val !== null) {
+    if (['penghasilan_ayah','penghasilan_ibu','penghasilan_wali'].includes(key) && val !== null) {
       val = Number(val);
       if (isNaN(val) || val < 0) val = null;
     }

@@ -146,6 +146,29 @@
             <textarea v-model="form.alamat" class="form-input" rows="2"
               placeholder="Jalan, desa/kelurahan, kecamatan, kota..." />
           </div>
+
+          <!-- Koordinat -->
+          <div>
+            <label class="form-label flex items-center gap-1.5">
+              📍 Koordinat Rumah
+              <span class="text-slate-400 text-xs font-normal">(opsional, untuk peta sebaran siswa)</span>
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs text-slate-500 mb-1 block">Lintang (Latitude)</label>
+                <input v-model.number="form.lintang" type="number" step="0.0000001"
+                  class="form-input font-mono text-sm" placeholder="-7.9797520" />
+              </div>
+              <div>
+                <label class="text-xs text-slate-500 mb-1 block">Bujur (Longitude)</label>
+                <input v-model.number="form.bujur" type="number" step="0.0000001"
+                  class="form-input font-mono text-sm" placeholder="112.6304080" />
+              </div>
+            </div>
+            <p class="mt-1 text-xs text-slate-400">
+              Buka Google Maps, klik lokasi rumah siswa, lalu salin koordinatnya.
+            </p>
+          </div>
         </div>
 
         <!-- ══ Tab: Data Orang Tua ════════════════════════ -->
@@ -233,6 +256,19 @@
               <div>
                 <label class="form-label">No. HP Wali</label>
                 <input v-model="form.orang_tua.no_hp_wali" type="tel" class="form-input" placeholder="08xxxxxxxxxx" />
+              </div>
+              <div>
+                <label class="form-label">Pekerjaan Wali</label>
+                <input v-model="form.orang_tua.pekerjaan_wali" type="text" class="form-input"
+                  list="pekerjaan-list" placeholder="Misal: PNS, Wiraswasta, Petani..." />
+              </div>
+              <div>
+                <label class="form-label">Penghasilan Wali <span class="text-slate-400 text-xs font-normal">(per bulan)</span></label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
+                  <input v-model.number="form.orang_tua.penghasilan_wali" type="number" min="0"
+                    class="form-input pl-9" placeholder="0" />
+                </div>
               </div>
               <div class="sm:col-span-2">
                 <label class="form-label">Alamat Wali</label>
@@ -408,13 +444,14 @@ const showWali = ref(false);
 const emptyOrangTua = () => ({
   nama_ayah: '', no_hp_ayah: '', pekerjaan_ayah: '', penghasilan_ayah: null,
   nama_ibu:  '', no_hp_ibu:  '', pekerjaan_ibu:  '', penghasilan_ibu:  null,
-  nama_wali: '', no_hp_wali: '', alamat: '',
+  nama_wali: '', no_hp_wali: '', pekerjaan_wali: '', penghasilan_wali: null, alamat: '',
 });
 
 const emptyForm = () => ({
   nama: '', nisn: '', nis: '', jenis_kelamin: '', kelas_id: '', jurusan_id: '',
   tahun_masuk: '', status: 'Aktif', tempat_lahir: '', tanggal_lahir: '',
   agama: '', email: '', no_hp: '', alamat: '', hp_ortu: '',
+  lintang: null, bujur: null,
   nama_ayah: '', nama_ibu: '', pernah_dapat_bantuan: '',
   orang_tua: emptyOrangTua(),
   // computed display helpers (tidak dikirim ke API)
@@ -452,6 +489,8 @@ watch(() => props.editData, (data) => {
       no_hp:               data.no_hp             || '',
       alamat:              data.alamat            || '',
       hp_ortu:             data.hp_ortu           || ot.no_hp_ayah || '',
+      lintang:             data.lintang           != null ? Number(data.lintang) : null,
+      bujur:               data.bujur             != null ? Number(data.bujur)   : null,
       nama_ayah:           data.nama_ayah         || ot.nama_ayah  || '',
       nama_ibu:            data.nama_ibu          || ot.nama_ibu   || '',
       pernah_dapat_bantuan:data.pernah_dapat_bantuan || '',
@@ -466,6 +505,8 @@ watch(() => props.editData, (data) => {
         penghasilan_ibu: ot.penghasilan_ibu != null ? Number(ot.penghasilan_ibu) : null,
         nama_wali:      ot.nama_wali      || '',
         no_hp_wali:     ot.no_hp_wali     || '',
+        pekerjaan_wali: ot.pekerjaan_wali || '',
+        penghasilan_wali: ot.penghasilan_wali != null ? Number(ot.penghasilan_wali) : null,
         alamat:         ot.alamat         || '',
       },
       kelas_nama:   data.kelas?.nama_kelas || data.kelas?.nama || '',
@@ -537,6 +578,9 @@ const handleSubmit = () => {
   // Bersihkan field display helper
   delete payload.kelas_nama;
   delete payload.jurusan_nama;
+  // Pastikan lintang/bujur null jika kosong
+  if (payload.lintang === '' || isNaN(payload.lintang)) payload.lintang = null;
+  if (payload.bujur   === '' || isNaN(payload.bujur))   payload.bujur   = null;
   emit('submit', payload);
 };
 
