@@ -81,6 +81,13 @@ const SYNC_TARGETS = [
     secret: process.env.WEBSITE_WEBHOOK_SECRET || 'sdms_website_secret',
     events: ['guru.*', 'pegawai.*'],
   },
+  {
+    name: 'SIM-PKL',
+    url: process.env.PKL_URL || 'https://pkl.smkn1kras.sch.id',
+    webhookPath: '/api/webhooks/sdms',
+    secret: process.env.PKL_WEBHOOK_SECRET || 'pkl_webhook_secret_smkn1kras_2026',
+    events: ['siswa.*', 'guru.*', 'kelas.*', 'bulk.sync'],
+  },
 ];
 
 // ============================================================
