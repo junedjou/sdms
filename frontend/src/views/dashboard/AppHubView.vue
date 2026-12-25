@@ -338,7 +338,7 @@
       @close="showSettingModal = false"
     >
       <div class="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-        <p class="text-sm text-gray-500">Atur urutan tampilan kartu aplikasi, visibilitas per role pengguna, dan status maintenance. Urutan ini berlaku untuk semua pengguna.</p>
+        <p class="text-sm text-gray-500">Atur urutan tampilan kartu aplikasi, visibilitas per role pengguna, status maintenance, atau hapus aplikasi dari App Hub. Perubahan berlaku untuk semua pengguna setelah klik Simpan Pengaturan.</p>
 
         <div v-for="(item, idx) in settingDraft" :key="item.id" class="border border-gray-200 rounded-xl p-4">
           <!-- Header app -->
@@ -377,23 +377,34 @@
                 </button>
               </div>
             </div>
-            <!-- Toggle maintenance -->
-            <label class="flex items-center gap-2 cursor-pointer select-none">
-              <span class="text-xs font-medium" :class="item.is_maintenance ? 'text-amber-600' : 'text-gray-400'">
-                <WrenchScrewdriverIcon class="w-4 h-4 inline -mt-0.5" />
-                Maintenance
-              </span>
+            <!-- Toggle maintenance + hapus -->
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <span class="text-xs font-medium" :class="item.is_maintenance ? 'text-amber-600' : 'text-gray-400'">
+                  <WrenchScrewdriverIcon class="w-4 h-4 inline -mt-0.5" />
+                  Maintenance
+                </span>
+                <button
+                  type="button"
+                  @click="item.is_maintenance = !item.is_maintenance"
+                  :class="[
+                    'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
+                    item.is_maintenance ? 'bg-amber-500' : 'bg-gray-200',
+                  ]"
+                >
+                  <span :class="['inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform', item.is_maintenance ? 'translate-x-5' : 'translate-x-0.5']" />
+                </button>
+              </label>
               <button
                 type="button"
-                @click="item.is_maintenance = !item.is_maintenance"
-                :class="[
-                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
-                  item.is_maintenance ? 'bg-amber-500' : 'bg-gray-200',
-                ]"
+                @click="confirmRemoveApp(item)"
+                title="Hapus aplikasi dari App Hub"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50"
               >
-                <span :class="['inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform', item.is_maintenance ? 'translate-x-5' : 'translate-x-0.5']" />
+                <TrashIcon class="w-3.5 h-3.5" />
+                Hapus
               </button>
-            </label>
+            </div>
           </div>
 
           <!-- Role checkboxes -->
@@ -432,6 +443,20 @@
         <button @click="saveSettings" class="btn-primary btn-sm" :disabled="savingSettings">
           {{ savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan' }}
         </button>
+      </template>
+    </BaseModal>
+
+    <!-- Konfirmasi hapus aplikasi dari App Hub -->
+    <BaseModal v-model="showDeleteDraftConfirm" title="Hapus Aplikasi dari App Hub" size="sm">
+      <p class="text-sm text-gray-600">
+        Yakin ingin menghapus <strong>{{ deleteDraftTarget?.name }}</strong> dari App Hub?
+      </p>
+      <p class="text-xs text-gray-400 mt-2">
+        Aplikasi akan hilang dari daftar setelah Anda klik <strong>Simpan Pengaturan</strong>.
+      </p>
+      <template #footer>
+        <button @click="showDeleteDraftConfirm = false" class="btn-secondary btn-sm">Batal</button>
+        <button @click="doRemoveApp" class="btn-danger btn-sm">Hapus</button>
       </template>
     </BaseModal>
 
@@ -584,6 +609,9 @@ const jurnalLatency   = ref(null);
 // App Hub Setting modal
 const showSettingModal = ref(false);
 const settingDraft     = ref([]); // copy untuk di-edit
+const deletedDraftIds  = ref([]); // id app yang dihapus dari draft (disimpan sebagai hidden)
+const showDeleteDraftConfirm = ref(false);
+const deleteDraftTarget      = ref(null);
 const savingSettings   = ref(false);
 
 // Register / Edit / Delete modals
@@ -608,6 +636,7 @@ const applyConfig = (appList, config) => {
     return {
       ...app,
       is_maintenance: cfg?.is_maintenance ?? false,
+      hidden: cfg?.hidden === true,
       // Jika cfg tidak ditemukan (belum pernah dikonfigurasi), default ke semua role.
       // Jika cfg ditemukan tapi visible_roles kosong ([]), artinya memang sengaja disembunyikan.
       visible_roles: cfg !== undefined ? cfg.visible_roles : ALL_ROLES.map(r => r.value),
@@ -619,9 +648,11 @@ const applyConfig = (appList, config) => {
 
 // ── Filter apps berdasarkan role user ───────────────────────
 const filterForUser = (appList) => {
-  if (authStore.isAdmin) return appList; // admin lihat semua
+  // Aplikasi yang sudah dihapus dari App Hub tidak tampil untuk siapapun.
+  const visibleApps = appList.filter(app => !app.hidden);
+  if (authStore.isAdmin) return visibleApps; // admin lihat semua aplikasi aktif
   const userRoles = [authStore.userRole, ...(authStore.user?.extra_roles || [])];
-  return appList.filter(app => {
+  return visibleApps.filter(app => {
     // Jika visible_roles kosong = tidak tampil untuk siapapun (kecuali admin)
     if (!app.visible_roles || app.visible_roles.length === 0) return false;
     return app.visible_roles.some(r => userRoles.includes(r));
@@ -779,8 +810,11 @@ const loadClients = async () => {
 
 // ── Admin: App Hub Settings ─────────────────────────────────
 const openSettings = () => {
+  deletedDraftIds.value = [];
   // Buat draft copy untuk diedit (urutan mengikuti allApps yang sudah terurut)
+  // Aplikasi yang sudah dihapus (hidden) tidak ditampilkan lagi di pengaturan.
   settingDraft.value = [...allApps.value]
+    .filter(app => !app.hidden)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map(app => ({
       id: app.id,
@@ -790,6 +824,20 @@ const openSettings = () => {
       visible_roles: Array.isArray(app.visible_roles) ? [...app.visible_roles] : ALL_ROLES.map(r => r.value),
     }));
   showSettingModal.value = true;
+};
+
+const confirmRemoveApp = (item) => {
+  deleteDraftTarget.value = item;
+  showDeleteDraftConfirm.value = true;
+};
+
+const doRemoveApp = () => {
+  const target = deleteDraftTarget.value;
+  if (!target) return;
+  settingDraft.value = settingDraft.value.filter(d => d.id !== target.id);
+  if (!deletedDraftIds.value.includes(target.id)) deletedDraftIds.value.push(target.id);
+  showDeleteDraftConfirm.value = false;
+  deleteDraftTarget.value = null;
 };
 
 const moveApp = (index, delta) => {
@@ -825,12 +873,25 @@ const toggleAllRoles = (appDraft) => {
 const saveSettings = async () => {
   savingSettings.value = true;
   try {
-    const config = settingDraft.value.map((d, idx) => ({
+    const hiddenIds = [
+      ...allApps.value.filter(a => a.hidden).map(a => a.id),
+      ...deletedDraftIds.value,
+    ].filter((id, i, arr) => arr.indexOf(id) === i && !settingDraft.value.some(d => d.id === id));
+
+    const visibleConfig = settingDraft.value.map((d, idx) => ({
       id: d.id,
       visible_roles: d.visible_roles,
       is_maintenance: d.is_maintenance,
       order: idx,
     }));
+    const hiddenConfig = hiddenIds.map((id, idx) => ({
+      id,
+      visible_roles: [],
+      is_maintenance: false,
+      hidden: true,
+      order: visibleConfig.length + idx,
+    }));
+    const config = [...visibleConfig, ...hiddenConfig];
     await settingsService.saveAppHubConfig(config);
     appHubConfig.value = config;
     // Apply ke allApps & filter ulang
