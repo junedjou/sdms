@@ -338,14 +338,44 @@
       @close="showSettingModal = false"
     >
       <div class="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-        <p class="text-sm text-gray-500">Atur visibilitas setiap aplikasi per role pengguna dan status maintenance.</p>
+        <p class="text-sm text-gray-500">Atur urutan tampilan kartu aplikasi, visibilitas per role pengguna, dan status maintenance. Urutan ini berlaku untuk semua pengguna.</p>
 
-        <div v-for="item in settingDraft" :key="item.id" class="border border-gray-200 rounded-xl p-4">
+        <div v-for="(item, idx) in settingDraft" :key="item.id" class="border border-gray-200 rounded-xl p-4">
           <!-- Header app -->
-          <div class="flex items-center justify-between mb-3">
-            <div class="flex items-center gap-2">
+          <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 text-xs font-bold flex items-center justify-center">{{ idx + 1 }}</span>
               <span class="font-semibold text-gray-900">{{ item.name }}</span>
               <code class="text-xs bg-gray-100 px-2 py-0.5 rounded font-mono text-gray-500">{{ item.id }}</code>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  @click="moveApp(idx, -1)"
+                  :disabled="idx === 0"
+                  title="Naikkan urutan"
+                  class="p-1 rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <ArrowUpIcon class="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  @click="moveApp(idx, 1)"
+                  :disabled="idx === settingDraft.length - 1"
+                  title="Turunkan urutan"
+                  class="p-1 rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <ArrowDownIcon class="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  @click="moveAppToTop(idx)"
+                  :disabled="idx === 0"
+                  title="Jadikan paling atas"
+                  class="px-2 py-1 rounded border border-indigo-200 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  Paling atas
+                </button>
+              </div>
             </div>
             <!-- Toggle maintenance -->
             <label class="flex items-center gap-2 cursor-pointer select-none">
@@ -420,6 +450,7 @@ import {
   BookOpenIcon, ClipboardDocumentListIcon, MoonIcon,
   CalendarDaysIcon, AcademicCapIcon, GlobeAltIcon, LinkIcon, BriefcaseIcon,
   PencilIcon, TrashIcon, WrenchScrewdriverIcon, EyeIcon, EyeSlashIcon,
+  ArrowUpIcon, ArrowDownIcon,
 } from '@heroicons/vue/24/outline';
 
 const authStore = useAuthStore();
@@ -570,16 +601,20 @@ const ssoEnabledCount = computed(() => apps.value.filter(a => a.sso_enabled).len
 
 // ── Helpers: gabungkan config backend ke app list ───────────
 const applyConfig = (appList, config) => {
-  return appList.map(app => {
+  const withConfig = appList.map((app, idx) => {
     const cfg = config.find(c => c.id === app.id);
+    // Aplikasi yang belum punya urutan (config lama / baru didaftarkan) ditaruh di akhir.
+    const hasOrder = cfg && Number.isFinite(Number(cfg.order));
     return {
       ...app,
       is_maintenance: cfg?.is_maintenance ?? false,
       // Jika cfg tidak ditemukan (belum pernah dikonfigurasi), default ke semua role.
       // Jika cfg ditemukan tapi visible_roles kosong ([]), artinya memang sengaja disembunyikan.
       visible_roles: cfg !== undefined ? cfg.visible_roles : ALL_ROLES.map(r => r.value),
+      order: hasOrder ? Number(cfg.order) : 10000 + idx,
     };
   });
+  return withConfig.sort((a, b) => a.order - b.order);
 };
 
 // ── Filter apps berdasarkan role user ───────────────────────
@@ -744,15 +779,33 @@ const loadClients = async () => {
 
 // ── Admin: App Hub Settings ─────────────────────────────────
 const openSettings = () => {
-  // Buat draft copy untuk diedit
-  settingDraft.value = allApps.value.map(app => ({
-    id: app.id,
-    name: app.name,
-    is_maintenance: app.is_maintenance ?? false,
-    // Gunakan Array.isArray agar array kosong [] (sengaja dikosongkan) tetap dihormati
-    visible_roles: Array.isArray(app.visible_roles) ? [...app.visible_roles] : ALL_ROLES.map(r => r.value),
-  }));
+  // Buat draft copy untuk diedit (urutan mengikuti allApps yang sudah terurut)
+  settingDraft.value = [...allApps.value]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map(app => ({
+      id: app.id,
+      name: app.name,
+      is_maintenance: app.is_maintenance ?? false,
+      // Gunakan Array.isArray agar array kosong [] (sengaja dikosongkan) tetap dihormati
+      visible_roles: Array.isArray(app.visible_roles) ? [...app.visible_roles] : ALL_ROLES.map(r => r.value),
+    }));
   showSettingModal.value = true;
+};
+
+const moveApp = (index, delta) => {
+  const target = index + delta;
+  if (target < 0 || target >= settingDraft.value.length) return;
+  const list = [...settingDraft.value];
+  [list[index], list[target]] = [list[target], list[index]];
+  settingDraft.value = list;
+};
+
+const moveAppToTop = (index) => {
+  if (index <= 0) return;
+  const list = [...settingDraft.value];
+  const [item] = list.splice(index, 1);
+  list.unshift(item);
+  settingDraft.value = list;
 };
 
 const toggleRole = (appDraft, role) => {
@@ -772,10 +825,11 @@ const toggleAllRoles = (appDraft) => {
 const saveSettings = async () => {
   savingSettings.value = true;
   try {
-    const config = settingDraft.value.map(d => ({
+    const config = settingDraft.value.map((d, idx) => ({
       id: d.id,
       visible_roles: d.visible_roles,
       is_maintenance: d.is_maintenance,
+      order: idx,
     }));
     await settingsService.saveAppHubConfig(config);
     appHubConfig.value = config;

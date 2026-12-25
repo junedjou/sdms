@@ -186,11 +186,17 @@ const updateAppHubConfig = async (req, res) => {
     }
   }
 
+  // Normalisasi urutan: simpan field order agar posisi kartu bisa diatur admin.
+  const normalized = config.map((item, idx) => ({
+    ...item,
+    order: Number.isFinite(Number(item.order)) ? Number(item.order) : idx,
+  }));
+
   const [row] = await AppSetting.findOrCreate({
     where: { key: APP_HUB_KEY },
     defaults: { key: APP_HUB_KEY, value: '[]', label: 'Konfigurasi App Hub', group: 'app_hub', type: 'text' },
   });
-  await row.update({ value: JSON.stringify(config) });
+  await row.update({ value: JSON.stringify(normalized) });
 
   await writeAuditLog({
     userId: req.user.id, username: req.user.username,
@@ -199,7 +205,7 @@ const updateAppHubConfig = async (req, res) => {
   });
 
   logger.info(`[Settings] App Hub config diperbarui oleh ${req.user.username}`);
-  return success(res, { config }, 'Konfigurasi App Hub berhasil disimpan');
+  return success(res, { config: normalized }, 'Konfigurasi App Hub berhasil disimpan');
 };
 
 module.exports = { getSettings, updateSettings, uploadLogo, deleteLogo, seedDefaults, getAppHubConfig, updateAppHubConfig };

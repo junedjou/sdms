@@ -97,9 +97,9 @@ const createSSOToken = (user, appName) => {
   // Setiap aplikasi bisa punya path callback yang berbeda.
   // absen (presensiku) → /api/auth/sso-callback?token=...  (API redirect ke /sso#access=...)
   // lainnya            → /sso/callback?token=...&from=sdms (default)
+  // pkl                → /sso/callback (sama seperti LMS; PKL set session cookie lalu redirect dashboard)
   const SSO_CALLBACK_PATHS = {
     absen: '/api/auth/sso-callback',
-    pkl:   '/api/auth/sso-callback',
   };
   const callbackPath = SSO_CALLBACK_PATHS[appName] || '/sso/callback';
   const separator    = callbackPath.includes('?') ? '&' : '?';
