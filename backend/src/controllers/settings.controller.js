@@ -188,11 +188,15 @@ const updateAppHubConfig = async (req, res) => {
 
   // Normalisasi urutan: simpan field order agar posisi kartu bisa diatur admin.
   // Field hidden menandai aplikasi yang dihapus dari App Hub.
-  const normalized = config.map((item, idx) => ({
-    ...item,
-    hidden: item.hidden === true,
-    order: Number.isFinite(Number(item.order)) ? Number(item.order) : idx,
-  }));
+  const normalized = config.map((item, idx) => {
+    const out = {
+      ...item,
+      hidden: item.hidden === true,
+      order: Number.isFinite(Number(item.order)) ? Number(item.order) : idx,
+    };
+    if (typeof item.name === 'string') out.name = item.name.trim().slice(0, 100);
+    return out;
+  });
 
   const [row] = await AppSetting.findOrCreate({
     where: { key: APP_HUB_KEY },

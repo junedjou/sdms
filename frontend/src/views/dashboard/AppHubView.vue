@@ -338,7 +338,7 @@
       @close="showSettingModal = false"
     >
       <div class="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-        <p class="text-sm text-gray-500">Atur urutan tampilan kartu aplikasi, visibilitas per role pengguna, status maintenance, atau hapus aplikasi dari App Hub. Perubahan berlaku untuk semua pengguna setelah klik Simpan Pengaturan.</p>
+        <p class="text-sm text-gray-500">Atur nama, urutan tampilan kartu aplikasi, visibilitas per role pengguna, status maintenance, atau hapus aplikasi dari App Hub. Perubahan berlaku untuk semua pengguna setelah klik Simpan Pengaturan.</p>
 
         <div v-for="(item, idx) in settingDraft" :key="item.id" class="border border-gray-200 rounded-xl p-4">
           <!-- Header app -->
@@ -405,6 +405,18 @@
                 Hapus
               </button>
             </div>
+          </div>
+
+          <!-- Nama tampilan aplikasi -->
+          <div class="mb-3">
+            <label class="block text-xs font-medium text-gray-500 mb-1">Nama tampilan di kartu</label>
+            <input
+              v-model="item.name"
+              type="text"
+              maxlength="100"
+              class="input-field text-sm py-1.5"
+              placeholder="Nama aplikasi"
+            />
           </div>
 
           <!-- Role checkboxes -->
@@ -633,8 +645,11 @@ const applyConfig = (appList, config) => {
     const cfg = config.find(c => c.id === app.id);
     // Aplikasi yang belum punya urutan (config lama / baru didaftarkan) ditaruh di akhir.
     const hasOrder = cfg && Number.isFinite(Number(cfg.order));
+    const baseName = app.originalName || app.name;
     return {
       ...app,
+      originalName: baseName,
+      name: (cfg?.name && String(cfg.name).trim()) || baseName,
       is_maintenance: cfg?.is_maintenance ?? false,
       hidden: cfg?.hidden === true,
       // Jika cfg tidak ditemukan (belum pernah dikonfigurasi), default ke semua role.
@@ -880,6 +895,7 @@ const saveSettings = async () => {
 
     const visibleConfig = settingDraft.value.map((d, idx) => ({
       id: d.id,
+      name: String(d.name || '').trim().slice(0, 100),
       visible_roles: d.visible_roles,
       is_maintenance: d.is_maintenance,
       order: idx,
