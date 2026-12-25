@@ -3,6 +3,7 @@ const { exec }  = require('child_process');
 const path      = require('path');
 const fs        = require('fs');
 const axios     = require('axios');
+const { Op }    = require('sequelize');
 
 const { authenticate }                   = require('../middleware/auth');
 const { asyncHandler }                   = require('../middleware/errorHandler');
@@ -200,7 +201,7 @@ router.get('/health',
     // 2. Check DB-registered apps (webhook targets)
     try {
       const { ApiClient } = require('../models');
-      const clients = await ApiClient.findAll({ where: { status: 'active' }, attributes: ['name', 'slug', 'webhook_url'] });
+      const clients = await ApiClient.findAll({ where: { status: { [Op.ne]: 'inactive' } }, attributes: ['name', 'slug', 'webhook_url'] });
       for (const client of clients) {
         // Skip if already checked via config
         if (config.apps[client.slug]) continue;
@@ -253,7 +254,7 @@ router.get('/sync/targets',
     let dbTargets = [];
     try {
       const { ApiClient } = require('../models');
-      const clients = await ApiClient.findAll({ where: { status: 'active' } });
+      const clients = await ApiClient.findAll({ where: { status: { [Op.ne]: 'inactive' } } });
       dbTargets = clients.map(c => ({
         name: c.name, url: c.webhook_url, subscribed_events: c.events,
         total_delivered: c.total_delivered, total_failed: c.total_failed,

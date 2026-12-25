@@ -162,6 +162,14 @@
           <label class="block text-sm font-medium text-gray-700 mb-1">Deskripsi</label>
           <input v-model="form.description" class="input-field" placeholder="Deskripsi singkat" />
         </div>
+        <div v-if="showEditModal">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+          <select v-model="form.status" class="input-field text-sm">
+            <option value="active">Aktif</option>
+            <option value="inactive">Nonaktif</option>
+          </select>
+          <p class="text-xs text-gray-400 mt-1">Pilih Aktif agar aplikasi kembali menerima sinkronisasi dari SDMS.</p>
+        </div>
       </div>
       <template #footer>
         <button @click="closeModals" class="btn-secondary btn-sm">Batal</button>
@@ -298,7 +306,6 @@
               <th>Nama</th>
               <th>SSO ID</th>
               <th>URL</th>
-              <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
@@ -307,11 +314,6 @@
               <td class="font-medium text-gray-900">{{ client.name }}</td>
               <td><code class="text-xs bg-gray-100 px-2 py-0.5 rounded font-mono">{{ client.slug || '-' }}</code></td>
               <td class="text-xs text-gray-500 break-all max-w-[200px] truncate">{{ client.webhook_url || '-' }}</td>
-              <td>
-                <span class="badge text-xs" :class="client.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'">
-                  {{ client.status }}
-                </span>
-              </td>
               <td>
                 <div class="flex gap-1">
                   <button @click="editClient(client)" class="btn-secondary btn-sm text-xs px-2">
@@ -632,7 +634,7 @@ const showEditModal     = ref(false);
 const showDeleteConfirm = ref(false);
 const deleteTarget      = ref(null);
 const editTarget        = ref(null);
-const form = ref({ name: '', webhook_url: '', slug: '', description: '', events: ['*'] });
+const form = ref({ name: '', webhook_url: '', slug: '', description: '', status: 'active', events: ['*'] });
 
 // ── Computed ────────────────────────────────────────────────
 const onlineCount    = computed(() => apps.value.filter(a => a.status === 'online').length);
@@ -926,7 +928,7 @@ const saveSettings = async () => {
 const closeModals = () => {
   showRegisterModal.value = false;
   showEditModal.value = false;
-  form.value = { name: '', webhook_url: '', slug: '', description: '', events: ['*'] };
+  form.value = { name: '', webhook_url: '', slug: '', description: '', status: 'active', events: ['*'] };
   editTarget.value = null;
 };
 
@@ -950,7 +952,14 @@ const saveClient = async () => {
 
 const editClient = (client) => {
   editTarget.value = client;
-  form.value = { name: client.name, webhook_url: client.webhook_url || '', slug: client.slug || '', description: client.description || '', events: client.events || ['*'] };
+  form.value = {
+    name: client.name,
+    webhook_url: client.webhook_url || '',
+    slug: client.slug || '',
+    description: client.description || '',
+    status: client.status === 'inactive' ? 'inactive' : 'active',
+    events: client.events || ['*'],
+  };
   showEditModal.value = true;
   showRegisterModal.value = true;
 };

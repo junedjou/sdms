@@ -1,5 +1,6 @@
 const axios = require('axios');
 const crypto = require('crypto');
+const { Op } = require('sequelize');
 const eventBus = require('./eventBus');
 const config = require('../config');
 const logger = require('../utils/logger');
@@ -126,7 +127,8 @@ const loadDbTargets = async () => {
 
   try {
     const { ApiClient } = require('../models');
-    const clients = await ApiClient.findAll({ where: { status: 'active' } });
+    // 'error' lama tetap ikut sinkron otomatis; hanya 'inactive' yang dilewati.
+    const clients = await ApiClient.findAll({ where: { status: { [Op.ne]: 'inactive' } } });
     dbTargetsCache = clients.map(c => ({
       name: c.name,
       url: c.webhook_url.replace(/\/$/, ''),
@@ -186,6 +188,7 @@ const updateClientStats = async (clientId, success) => {
 
     if (success) {
       await client.update({
+        status: 'active',
         last_sync_at: new Date(),
         error_count: 0,
         last_error: null,
@@ -194,7 +197,6 @@ const updateClientStats = async (clientId, success) => {
     } else {
       const newCount = client.error_count + 1;
       await client.update({
-        status: newCount >= 10 ? 'error' : client.status,
         last_error: `Failed at ${new Date().toISOString()}`,
         error_count: newCount,
         total_failed: client.total_failed + 1,
@@ -328,7 +330,7 @@ const bulkSync = async (targetName = null) => {
   // Load targets
   let targets = [];
   try {
-    const dbClients = await ApiClient.findAll({ where: { status: 'active' } });
+    const dbClients = await ApiClient.findAll({ where: { status: { [Op.ne]: 'inactive' } } });
     targets = dbClients.map(c => ({
       name: c.name, url: c.webhook_url, secret: c.api_secret,
       events: c.events, apiKey: c.api_key, dbId: c.id, isDb: true,

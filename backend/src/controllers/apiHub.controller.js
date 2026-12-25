@@ -116,11 +116,17 @@ const updateClient = async (req, res) => {
   if (!client) return notFound(res, 'Aplikasi tidak ditemukan');
 
   const { name, webhook_url, events, status, description } = req.body;
+  const allowedStatus = ['active', 'inactive'];
+  if (status && !allowedStatus.includes(status)) {
+    return badRequest(res, 'Status harus active atau inactive');
+  }
+  // Saat admin mengedit aplikasi berstatus error, aktifkan kembali otomatis.
+  const nextStatus = status || (client.status === 'error' ? 'active' : client.status);
   await client.update({
     ...(name && { name }),
     ...(webhook_url && { webhook_url }),
     ...(events && { events }),
-    ...(status && { status }),
+    ...(nextStatus && { status: nextStatus }),
     ...(description !== undefined && { description }),
     error_count: 0, // Reset error count saat update
     last_error: null,
@@ -203,6 +209,7 @@ const testWebhook = async (req, res) => {
     });
 
     await client.update({
+      status: 'active',
       last_sync_at: new Date(),
       error_count: 0,
       last_error: null,
@@ -215,7 +222,6 @@ const testWebhook = async (req, res) => {
     }, `Webhook berhasil dikirim ke ${client.name}`);
   } catch (err) {
     await client.update({
-      status: 'error',
       last_error: err.message,
       error_count: client.error_count + 1,
     });
@@ -235,7 +241,7 @@ const testWebhook = async (req, res) => {
 const bulkSyncClients = async (req, res) => {
   const { client_id } = req.body;
 
-  const where = { status: 'active' };
+  const where = { status: { [Op.ne]: 'inactive' } };
   if (client_id) where.id = client_id;
 
   const clients = await ApiClient.findAll({ where });
@@ -283,7 +289,6 @@ const bulkSyncClients = async (req, res) => {
       sent++;
     } catch (err) {
       await client.update({
-        status: 'error',
         last_error: err.message,
         error_count: client.error_count + 1,
       });
