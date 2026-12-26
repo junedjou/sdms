@@ -321,7 +321,7 @@ const createSiswaUser = async (req, res) => {
 
   const username = siswa.nisn.trim();
   const email    = `${username}@sdms.local`;
-  const password = 'smkn1kras';
+  const password = username; // password default = NISN
 
   // Pastikan username & email belum dipakai user lain
   const dupUser = await User.unscoped().findOne({ where: { [Op.or]: [{ username }, { email }] } });
@@ -348,7 +348,7 @@ const createSiswaUser = async (req, res) => {
     username,
     full_name: siswa.nama,
     role: role.label || role.name,
-    note: 'Password default: smkn1kras — minta siswa segera ganti password',
+    note: 'Password default: NISN — minta siswa segera ganti password',
   }, 'Akun login siswa berhasil dibuat');
 };
 
@@ -364,9 +364,6 @@ const bulkCreateSiswaUser = async (req, res) => {
   const role = await Role.findOne({ where: { name: 'siswa' } });
   if (!role) return badRequest(res, "Role 'siswa' belum ada di sistem. Buat role siswa terlebih dahulu");
 
-  const password = 'smkn1kras';
-  const hashed   = await hashPassword(password);
-
   const results = { berhasil: [], gagal: [] };
 
   for (const id of ids) {
@@ -376,6 +373,7 @@ const bulkCreateSiswaUser = async (req, res) => {
 
     const username = siswa.nisn.trim();
     const email    = `${username}@sdms.local`;
+    const password = username; // password default = NISN
 
     // Cek akun sudah ada (linked ke siswa ini)
     const existBySiswa = await User.unscoped().findOne({ where: { siswa_id: siswa.id } });
@@ -386,6 +384,7 @@ const bulkCreateSiswaUser = async (req, res) => {
     if (existByLogin) { results.gagal.push({ id, nama: siswa.nama, alasan: `Username ${username} sudah dipakai user lain` }); continue; }
 
     try {
+      const hashed = await hashPassword(password);
       await User.create({
         username, email,
         full_name: siswa.nama,
@@ -412,7 +411,7 @@ const bulkCreateSiswaUser = async (req, res) => {
 };
 
 // POST /master/siswa/:id/reset-password
-// Reset password akun siswa ke default smkn1kras
+// Reset password akun siswa ke default NISN (username)
 const resetSiswaPassword = async (req, res) => {
   const siswa = await findSiswaById(req.params.id);
   if (!siswa) return notFound(res, 'Data siswa tidak ditemukan');
@@ -420,7 +419,7 @@ const resetSiswaPassword = async (req, res) => {
   const userAkun = await User.unscoped().findOne({ where: { siswa_id: siswa.id } });
   if (!userAkun) return notFound(res, 'Siswa ini belum memiliki akun login');
 
-  const newPassword = req.body.new_password || 'smkn1kras';
+  const newPassword = req.body.new_password || userAkun.username;
   const hashed = await hashPassword(newPassword);
   await userAkun.update({ password: hashed, password_changed_at: new Date() });
 
@@ -434,16 +433,14 @@ const resetSiswaPassword = async (req, res) => {
 };
 
 // POST /master/siswa/bulk-reset-password
-// Reset password massal akun siswa ke default smkn1kras
+// Reset password massal akun siswa ke default NISN (username)
 const bulkResetSiswaPassword = async (req, res) => {
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) {
     return badRequest(res, 'ids harus berupa array dan tidak boleh kosong');
   }
 
-  const newPassword = req.body.new_password || 'smkn1kras';
-  const hashed = await hashPassword(newPassword);
-
+  const newPassword = req.body.new_password; // kosong = reset ke username (NISN) masing-masing
   const results = { berhasil: [], gagal: [] };
 
   for (const id of ids) {
@@ -454,6 +451,8 @@ const bulkResetSiswaPassword = async (req, res) => {
     if (!userAkun) { results.gagal.push({ id, nama: siswa.nama, alasan: 'Belum punya akun login' }); continue; }
 
     try {
+      const pwd = newPassword || userAkun.username; // default = NISN
+      const hashed = await hashPassword(pwd);
       await userAkun.update({ password: hashed, password_changed_at: new Date() });
       results.berhasil.push({ id, nama: siswa.nama, username: userAkun.username });
     } catch (e) {

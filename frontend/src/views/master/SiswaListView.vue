@@ -302,9 +302,9 @@
           </div>
         </div>
         <div v-if="resetPasswordTarget?.user" class="form-group">
-          <label class="form-label">Password Baru <span class="text-gray-400 text-xs">(kosong = smkn1kras)</span></label>
+          <label class="form-label">Password Baru <span class="text-gray-400 text-xs">(kosong = NISN)</span></label>
           <input v-model="resetPasswordValue" type="text" class="form-input font-mono"
-            placeholder="smkn1kras" />
+            placeholder="NISN" />
         </div>
       </div>
       <template #footer>
@@ -333,9 +333,9 @@
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Password Baru <span class="text-gray-400 text-xs">(kosong = smkn1kras)</span></label>
+          <label class="form-label">Password Baru <span class="text-gray-400 text-xs">(kosong = NISN masing-masing)</span></label>
           <input v-model="bulkResetPasswordValue" type="text" class="form-input font-mono"
-            placeholder="smkn1kras" />
+            placeholder="NISN" />
         </div>
         <div v-if="bulkResettingPassword" class="flex flex-col items-center gap-3 py-4">
           <div class="w-10 h-10 border-4 border-amber-100 border-t-amber-600 rounded-full animate-spin" />
@@ -400,7 +400,7 @@
             <p class="font-semibold mb-1">Akun akan dibuat dengan:</p>
             <ul class="space-y-1">
               <li>• <span class="font-medium">Username:</span> {{ createUserTarget?.nisn || '—' }}</li>
-              <li>• <span class="font-medium">Password default:</span> smkn1kras</li>
+              <li>• <span class="font-medium">Password default:</span> NISN</li>
             </ul>
           </div>
         </div>
@@ -434,7 +434,7 @@
             <p class="font-semibold mb-1">Akan dibuatkan akun untuk <span class="text-emerald-900">{{ selected.length }} siswa</span></p>
             <ul class="space-y-0.5 text-emerald-700">
               <li>• Username = NISN masing-masing siswa</li>
-              <li>• Password default: <span class="font-mono font-semibold">smkn1kras</span></li>
+              <li>• Password default: <span class="font-mono font-semibold">NISN</span></li>
               <li>• Siswa tanpa NISN akan dilewati otomatis</li>
               <li>• Akun yang sudah ada tidak akan ditimpa</li>
             </ul>
@@ -834,7 +834,7 @@ const openResetPassword = (item) => {
 const executeResetPassword = async () => {
   resettingPassword.value = true;
   try {
-    const pw = resetPasswordValue.value.trim() || 'smkn1kras';
+    const pw = resetPasswordValue.value.trim() || resetPasswordTarget.value.user?.username || resetPasswordTarget.value.nisn;
     await masterService.siswaResetPassword(resetPasswordTarget.value.id, { new_password: pw });
     notify.success(`Password ${resetPasswordTarget.value.user?.username} berhasil direset`);
     showResetPassword.value = false;
@@ -861,7 +861,7 @@ const closeBulkResetPassword = () => {
 const executeBulkResetPassword = async () => {
   bulkResettingPassword.value = true;
   try {
-    const pw = bulkResetPasswordValue.value.trim() || 'smkn1kras';
+    const pw = bulkResetPasswordValue.value.trim(); // kosong = backend pakai NISN masing-masing
     const res = await masterService.siswaBulkResetPassword({ ids: selected.value, new_password: pw });
     bulkResetResult.value = res.data.data;
     const { berhasil, gagal } = bulkResetResult.value;
